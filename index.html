@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f14"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<title>النسر</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="النسر"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#0d0f14;--card:#161a22;--line:#262c38;--gold:#d4a84a;--txt:#eef1f6;--dim:#8d96a8;--ok:#2ec27e;--warn:#f0a030;--bad:#ef4b4b;--blue:#4a9eff}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--txt);font-family:"Segoe UI",Tahoma,system-ui,sans-serif;font-size:15px;padding-bottom:76px}
+header{position:sticky;top:0;z-index:500;background:rgba(13,15,20,.92);backdrop-filter:blur(10px);padding:12px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+header h1{font-size:18px;font-weight:700;flex:1}header h1 small{display:block;font-size:11px;color:var(--gold);font-weight:600}
+.eye{background:var(--card);border:1px solid var(--line);color:var(--gold);border-radius:12px;width:44px;height:44px;font-size:20px}
+.fresh{font-size:11px;color:var(--dim);text-align:left}.fresh b{color:var(--ok)}
+main{padding:12px 14px;display:flex;flex-direction:column;gap:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 4px;text-align:center;font-size:12px;color:var(--dim)}
+.kpi b{display:block;font-size:22px;color:var(--txt);margin-bottom:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.card h2{font-size:15px;margin-bottom:8px;display:flex;justify-content:space-between}.card h2 small{color:var(--dim);font-weight:400}
+#map,#map2{height:230px;border-radius:14px;overflow:hidden;border:1px solid var(--line)}#map2{height:calc(100vh - 150px)}
+.row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.plate{font-weight:700;font-size:16px;min-width:58px;letter-spacing:.5px}
+.mid{flex:1;font-size:13px;color:var(--dim)}.mid b{color:var(--txt);font-weight:600;display:block;font-size:14px}
+.tag{font-size:12px;padding:3px 9px;border-radius:8px;white-space:nowrap;font-weight:600}
+.t-ok{background:rgba(46,194,126,.15);color:var(--ok)}.t-warn{background:rgba(240,160,48,.15);color:var(--warn)}.t-bad{background:rgba(239,75,75,.16);color:var(--bad)}.t-blue{background:rgba(74,158,255,.15);color:var(--blue)}.t-dim{background:#222834;color:var(--dim)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.search{width:100%;background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:12px;font-size:15px}
+.chips{display:flex;gap:6px;overflow-x:auto}.chip{background:var(--card);border:1px solid var(--line);color:var(--dim);border-radius:20px;padding:6px 12px;font-size:13px;white-space:nowrap}.chip.on{border-color:var(--gold);color:var(--gold)}
+.rings{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.ring{text-align:center;font-size:12px;color:var(--dim)}.ring svg{display:block;margin:0 auto 3px}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:600;background:rgba(13,15,20,.96);border-top:1px solid var(--line);display:flex;padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;border:0;color:var(--dim);font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px;position:relative}
+nav button i{font-style:normal;font-size:21px}nav button.on{color:var(--gold)}
+nav .badge{position:absolute;top:-2px;left:calc(50% - 22px);background:var(--bad);color:#fff;border-radius:10px;font-size:10px;padding:0 5px}
+.view{display:none}.view.on{display:flex;flex-direction:column;gap:12px}
+.sheet{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.55);display:none;align-items:flex-end}.sheet.on{display:flex}
+.sheet .box{background:var(--card);width:100%;border-radius:22px 22px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;border-top:1px solid var(--line)}
+.grab{width:42px;height:5px;background:#3a4252;border-radius:3px;margin:0 auto 12px}
+.kv{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}.kv span:first-child{color:var(--dim)}
+.btn{display:block;width:100%;margin-top:12px;background:var(--gold);color:#1a1405;border:0;border-radius:12px;padding:13px;font-size:15px;font-weight:700;text-align:center;text-decoration:none}
+.eng{display:flex;gap:8px;margin-top:10px}.ebtn{flex:1;border:1px solid var(--line);background:#222834;color:var(--txt);border-radius:12px;padding:12px;font-size:15px;font-weight:700}
+.ebtn.kill{background:rgba(239,75,75,.18);border-color:var(--bad);color:#ffb4b4}.ebtn.res{background:rgba(46,194,126,.15);border-color:var(--ok);color:#9ff0c8}.ebtn:disabled{opacity:.35}
+.pin{margin-top:12px;background:#11151c;border:1px solid var(--line);border-radius:14px;padding:12px}.pin input{width:100%;margin-top:8px;background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:12px;font-size:18px;text-align:center;letter-spacing:6px}
+.note{font-size:13px;color:var(--dim);margin-top:8px;text-align:center}.note.bad{color:var(--bad)}.note.okm{color:var(--ok)}
+body.priv .sec{filter:blur(7px);user-select:none}
+.empty{color:var(--dim);font-size:13px;text-align:center;padding:10px}
+.leaflet-container{background:#1b1f27}.tiles{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5)}
+.mk{background:var(--c);border:2px solid #fff;border-radius:50%;width:14px;height:14px;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
+.mk span{position:absolute;top:-19px;left:50%;transform:translateX(-50%);font:700 11px Tahoma;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap}
+header{padding-top:calc(12px + env(safe-area-inset-top))}
+#login{position:fixed;inset:0;z-index:2000;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:30px}
+#login.on{display:flex}#login img{width:150px}#login h2{font-size:22px;color:var(--gold)}
+#login input{width:100%;max-width:320px;background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:14px;padding:15px;font-size:18px;text-align:center}
+#login button{width:100%;max-width:320px;background:var(--gold);color:#1a1405;border:0;border-radius:14px;padding:15px;font-size:17px;font-weight:700}
+#login .note{min-height:20px}
+</style>
+</head>
+<body class="priv">
+<header>
+  <h1>النسر لتأجير السيارات<small>تتبع الأسطول GPS</small></h1>
+  <div class="fresh" id="fresh"></div>
+  <button class="eye" id="fs" aria-label="تسجيل الخروج">⏻</button>
+  <button class="eye" id="eye" aria-label="إظهار الأرقام">🙈</button>
+</header>
+
+<main>
+<section class="view on" id="v-home">
+  <div class="kpis">
+    <div class="kpi"><b class="sec" id="k1">0</b>الأسطول</div>
+    <div class="kpi"><b class="sec" id="k2">0</b>مؤجرة</div>
+    <div class="kpi"><b class="sec" id="k3">0</b>متاحة</div>
+    <div class="kpi"><b class="sec" id="k4">0</b>تتحرك</div>
+  </div>
+  <div id="map"></div>
+  <div class="card"><h2>مهام اليوم <small id="tcount"></small></h2><div id="today"></div></div>
+</section>
+
+<section class="view" id="v-cars">
+  <input class="search" id="q" placeholder="ابحث برقم اللوحة أو الموديل">
+  <div class="chips" id="chips"></div>
+  <div class="card" id="list"></div>
+</section>
+
+<section class="view" id="v-map"><div id="map2"></div></section>
+
+<section class="view" id="v-oil">
+  <div class="card"><h2>الزيت المتبقي <small>بالألف كم · من أصل 10,000</small></h2><div class="rings" id="rings"></div></div>
+</section>
+</main>
+
+<nav>
+  <button class="on" data-v="home"><i>⌂</i>الرئيسية<span class="badge" id="nb"></span></button>
+  <button data-v="cars"><i>🚗</i>السيارات</button>
+  <button data-v="map"><i>📍</i>الخريطة</button>
+  <button data-v="oil"><i>🛢</i>الزيت</button>
+</nav>
+
+<div class="sheet" id="sheet"><div class="box" id="sbox"></div></div>
+
+<div id="err" style="display:none;position:fixed;top:70px;left:12px;right:12px;z-index:950;background:#3a1717;border:1px solid #ef4b4b;color:#ffd2d2;border-radius:12px;padding:10px 12px;font-size:13px"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const SPEED = 120, $ = id => document.getElementById(id);
+let canEng = true, cars = [], filt = 'all', m1 = null, m2 = null, L1 = null, L2 = null, firstFit = { map: false, map2: false };
+
+// privacy (hidden by default, remembered)
+function setPriv(on) { document.body.classList.toggle('priv', on); $('eye').textContent = on ? '🙈' : '👁';
+  try { localStorage.setItem('eagle-m-priv', on ? '1' : '0'); } catch (e) { } }
+setPriv((() => { try { return localStorage.getItem('eagle-m-priv') !== '0'; } catch (e) { return true; } })());
+$('eye').onclick = () => setPriv(!document.body.classList.contains('priv'));
+
+// full screen (works where the browser allows it; otherwise explain the home-screen option)
+$('fs').onclick = () => {
+  const d = document, el = d.documentElement;
+  if (d.fullscreenElement || d.webkitFullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  const fail = () => { $('err').textContent = 'المتصفح لا يسمح بملء الشاشة هنا. أضِف التطبيق إلى الشاشة الرئيسية من قائمة المتصفح ⋮ ثم افتحه من الأيقونة.'; $('err').style.display = 'block'; setTimeout(() => $('err').style.display = 'none', 6000); };
+  try { const p = req && req.call(el, { navigationUI: 'hide' }); if (!req) fail(); else if (p && p.catch) p.catch(fail); } catch (e) { fail(); }
+};
+document.addEventListener('fullscreenchange', () => { $('fs').textContent = document.fullscreenElement ? '✕' : '⛶'; });
+
+function days(s, today) { if (!s) return null; return Math.round((new Date(s + 'T00:00:00') - today) / 864e5); }
+function ageMin(c, D) {
+  if (c.ts && D.now_ts) return (D.now_ts - c.ts) / 60;
+  const m = /(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+) (AM|PM)/.exec(c.t || ''); if (!m) return 1e9;
+  const h = +m[4] % 12 + (m[7] === 'PM' ? 12 : 0); return (Date.now() - new Date(+m[1], m[2] - 1, +m[3], h, +m[5], +m[6])) / 6e4; }
+function tagOf(c) { return c.ret != null && c.ret < 0 ? ['متأخرة', 't-bad'] : c.ret === 0 ? ['ترجع اليوم', 't-warn'] : c.rented ? ['مؤجرة', 't-ok'] : ['متاحة', 't-blue']; }
+const F = { all: ['الكل', c => true], rent: ['مؤجرة', c => c.rented], free: ['متاحة', c => !c.rented], move: ['متحركة', c => c.spd > 0], late: ['متأخرة', c => c.ret != null && c.ret < 0] };
+
+function render(D) {
+  if (D.error) { $('err').textContent = D.error; $('err').style.display = 'block'; return; }
+  $('err').style.display = 'none'; canEng = D.can_engine !== false;
+  const n = new Date(), today = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  cars = D.cars.map(c => {
+    const st = ageMin(c, D) > 120 ? ['بدون إشارة', '#6b7385'] : c.spd > 0 ? ['متحركة ' + Math.round(c.spd) + ' كم/س', '#2ec27e'] : c.eng ? ['المحرك يعمل', '#f0a030'] : ['متوقفة', '#4a9eff'];
+    return Object.assign({}, c, { st: st[0], col: st[1], ret: c.renter ? days(c.expected, today) : null, rented: c.status === 'مؤجرة' });
+  }).sort((a, b) => a.plate.localeCompare(b.plate));
+
+  $('k1').textContent = cars.length; $('k2').textContent = cars.filter(c => c.rented).length;
+  $('k3').textContent = cars.filter(c => !c.rented).length; $('k4').textContent = cars.filter(c => c.spd > 0).length;
+  $('fresh').innerHTML = '<b>●</b> مباشر<br>' + (D.gps_time || '').slice(11, 16);
+
+  const T = [];
+  cars.forEach(c => { if (c.spd > SPEED) T.push([0, c, 'سرعة ' + Math.round(c.spd), 't-bad']); });
+  cars.forEach(c => { if (c.ret != null && c.ret < 0) T.push([1, c, 'متأخرة ' + (-c.ret) + ' يوم', 't-bad']); });
+  cars.forEach(c => { if (c.ret === 0) T.push([2, c, 'تعود اليوم', 't-warn']); });
+  cars.forEach(c => [['reg', 'الترخيص'], ['ins', 'التأمين'], ['bat', 'البطارية']].forEach(([k, nm]) => {
+    const v = c[k]; if (v != null && v <= 7) T.push([3, c, nm + (v < 0 ? ' منتهٍ' : ' باقي ' + v + ' يوم'), v < 0 ? 't-bad' : 't-warn']); }));
+  cars.forEach(c => { if (c.oil != null && c.oil < 500) T.push([4, c, 'الزيت ' + (c.oil < 0 ? 'متأخر' : 'باقي ' + c.oil + ' كم'), 't-warn']); });
+  T.sort((a, b) => a[0] - b[0]);
+  $('tcount').textContent = T.length + ' مهمة'; $('nb').textContent = T.length || ''; $('nb').style.display = T.length ? '' : 'none';
+  $('today').innerHTML = T.length ? T.map(([, c, txt, cls]) =>
+    `<div class="row" data-p="${c.plate}"><span class="plate">${c.plate}</span><span class="mid">${c.model}</span><span class="tag ${cls}">${txt}</span></div>`).join('')
+    : '<div class="empty">لا توجد مهام اليوم</div>';
+
+  $('chips').innerHTML = Object.entries(F).map(([k, [nm]]) => `<button class="chip${k === filt ? ' on' : ''}" data-f="${k}">${nm} (${cars.filter(F[k][1]).length})</button>`).join('');
+  drawList();
+
+  $('rings').innerHTML = [...cars].sort((a, b) => (a.oil ?? 1e9) - (b.oil ?? 1e9)).map(c => { const o = c.oil ?? 0, r = Math.max(0, Math.min(1, o / 1e4));
+    const col = o < 500 ? '#ef4b4b' : o < 2000 ? '#f0a030' : '#2ec27e';
+    return `<div class="ring" data-p="${c.plate}"><svg width="58" height="58" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="none" stroke="#262c38" stroke-width="3.4"/>
+    <circle cx="18" cy="18" r="15" fill="none" stroke="${col}" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="${(r * 94.2).toFixed(1)} 94.2" transform="rotate(-90 18 18)"/>
+    <text x="18" y="21.5" text-anchor="middle" fill="#eef1f6" font-size="10" font-weight="800">${c.oil == null ? '—' : o < 0 ? '!' : Math.round(o / 1000) + 'k'}</text></svg>${c.plate}</div>`; }).join('');
+
+  if (!m1) { m1 = mkMap('map'); L1 = L.layerGroup().addTo(m1); }
+  drawMarkers('map', m1, L1);
+  if (m2) drawMarkers('map2', m2, L2);
+  const open = $('sheet').classList.contains('on') && $('sheet').dataset.p; if (open && !engBusy) openCar(open);
+}
+
+function drawList() { const q = $('q').value.trim();
+  const Lst = cars.filter(F[filt][1]).filter(c => !q || c.plate.includes(q) || (c.model || '').includes(q));
+  $('list').innerHTML = Lst.map(c => { const [t, cls] = tagOf(c);
+    return `<div class="row" data-p="${c.plate}"><span class="dot" style="background:${c.col}"></span><span class="plate">${c.plate}</span>
+    <span class="mid"><b>${c.model} · ${c.color}</b>${c.st}</span><span class="tag ${cls}">${t}</span></div>`; }).join('') || '<div class="empty">لا توجد نتائج</div>'; }
+$('q').oninput = drawList;
+$('chips').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; filt = b.dataset.f;
+  document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); drawList(); };
+
+function dd(v) { return v == null ? '—' : v < 0 ? `<span style="color:var(--bad)">منتهٍ</span>` : `<span style="color:${v <= 30 ? 'var(--warn)' : 'var(--ok)'}">${v} يوم</span>`; }
+function openCar(p) { const c = cars.find(x => x.plate === p); if (!c) return; const [t, cls] = tagOf(c);
+  $('sbox').innerHTML = `<div class="grab"></div>
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span class="plate" style="font-size:24px">${c.plate}</span><span class="mid"><b>${c.model} · ${c.color}</b>${c.st}</span><span class="tag ${cls}">${t}</span></div>
+  ${c.renter ? `<div class="kv"><span>المستأجر</span><span class="sec">${c.renter}</span></div><div class="kv"><span>العقد</span><span class="sec">${c.contract || '—'}</span></div>
+  <div class="kv"><span>موعد العودة</span><span>${c.expected ? c.expected + (c.ret < 0 ? ` <b style="color:var(--bad)">(متأخرة ${-c.ret} يوم)</b>` : '') : 'مفتوح'}</span></div>` : ''}
+  <div class="kv"><span>العداد</span><span>${c.odo == null ? '—' : c.odo.toLocaleString('en') + ' كم'}</span></div>
+  <div class="kv"><span>الزيت المتبقي</span><span style="color:${c.oil != null && c.oil < 500 ? 'var(--bad)' : 'inherit'}">${c.oil == null ? '—' : c.oil.toLocaleString('en') + ' كم'}</span></div>
+  <div class="kv"><span>الترخيص</span><span>${dd(c.reg)}</span></div><div class="kv"><span>التأمين</span><span>${dd(c.ins)}</span></div>
+  <div class="kv"><span>البطارية</span><span>${dd(c.bat)}</span></div><div class="kv"><span>آخر إشارة</span><span>${c.t}</span></div>
+  <a class="btn" href="https://maps.google.com/?q=${c.lat},${c.lng}" target="_blank" rel="noopener">📍 عرض الموقع على خرائط Google</a>
+  ${canEng ? `<div class="eng"><button class="ebtn kill" data-a="kill" ${c.spd > 0 ? 'disabled' : ''}>⛔ فصل المحرك</button><button class="ebtn res" data-a="resume">✅ إعادة التشغيل</button></div>` : ''}
+  ${canEng && c.spd > 0 ?'<div class="note">لا يمكن فصل المحرك أثناء حركة السيارة</div>' : ''}
+  <div id="pinbox"></div>`;
+  $('sheet').dataset.p = p; $('sheet').classList.add('on'); }
+
+// engine cut / resume: PIN + speed are checked again on Google's server before anything is sent
+let engBusy = false;
+$('sbox').addEventListener('click', e => {
+  const b = e.target.closest('.ebtn'); if (!b || b.disabled) return;
+  const p = $('sheet').dataset.p, a = b.dataset.a, name = a === 'kill' ? 'فصل محرك' : 'إعادة تشغيل محرك';
+  engBusy = true;
+  $('pinbox').innerHTML = `<div class="pin"><b>${name} ${p}؟</b><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="الرقم السري">
+    <div class="eng"><button class="ebtn ${a === 'kill' ? 'kill' : 'res'}" id="pinok">تأكيد</button><button class="ebtn" id="pinno">إلغاء</button></div><div class="note" id="pinmsg"></div></div>`;
+  $('pin').focus();
+  $('pinno').onclick = () => { engBusy = false; $('pinbox').innerHTML = ''; };
+  $('pinok').onclick = () => {
+    const pin = $('pin').value.trim(); if (!pin) { $('pinmsg').textContent = 'اكتب الرقم السري'; return; }
+    $('pinok').disabled = true; $('pinmsg').textContent = 'جارٍ الإرسال…';
+    const done = r => { engBusy = false; $('pinbox').innerHTML = `<div class="note ${r.ok ? 'okm' : 'bad'}">${r.msg}</div>`; if (r.ok) setTimeout(load, 8000); };
+    if (window.google && google.script && google.script.run)
+      google.script.run.withSuccessHandler(done).withFailureHandler(err => done({ ok: false, msg: 'خطأ: ' + (err && err.message || err) })).engineCommand(p, a, pin);
+    else apiPost({ api: 'engine', plate: p, action: a, pin: pin }).then(done, err => done({ ok: false, msg: 'تعذّر الاتصال: ' + err.message }));
+  };
+});
+$('sheet').onclick = e => { if (e.target === $('sheet') || e.target.classList.contains('grab')) { $('sheet').classList.remove('on'); $('sheet').dataset.p = ''; } };
+document.addEventListener('click', e => { const r = e.target.closest('[data-p]'); if (r && !r.closest('.sheet') && r.id !== 'sheet') openCar(r.dataset.p); });
+
+function mkMap(id) { const m = L.map(id, { zoomControl: false, attributionControl: false });
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, className: 'tiles' }).addTo(m);
+  m.setView([25.39, 55.45], 11); return m; }
+function drawMarkers(id, m, layer) { layer.clearLayers();
+  const pts = cars.filter(c => c.lat).map(c => { L.marker([c.lat, c.lng], { icon: L.divIcon({ className: '', html: `<div class="mk" style="--c:${c.col}"><span>${c.plate}</span></div>`, iconSize: [14, 14] }) })
+    .on('click', () => openCar(c.plate)).addTo(layer); return [c.lat, c.lng]; });
+  if (!firstFit[id] && pts.length) { firstFit[id] = true;
+    const md = k => pts.map(p => p[k]).sort((a, b) => a - b)[pts.length >> 1], c0 = [md(0), md(1)];
+    const near = pts.filter(p => Math.hypot(p[0] - c0[0], p[1] - c0[1]) < 0.25);
+    m.fitBounds(id === 'map' ? near : pts, { padding: [30, 30] }); } }
+
+document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + b.dataset.v));
+  if (b.dataset.v === 'map') { if (!m2) { m2 = mkMap('map2'); L2 = L.layerGroup().addTo(m2); drawMarkers('map2', m2, L2); } else m2.invalidateSize(); }
+  scrollTo(0, 0); };
+
+// data: Google Apps Script on the phone; local file when previewed on the PC
+function load() {
+  if (window.google && google.script && google.script.run) {
+    google.script.run.withSuccessHandler(s => render(JSON.parse(s)))
+      .withFailureHandler(e => render({ error: 'تعذّر الوصول إلى البيانات: ' + (e && e.message || e) })).getData();
+  } else if (window.EAGLE_GPS) render(window.EAGLE_GPS); else if (typeof pwaLoad === 'function') pwaLoad();
+}
+load(); setInterval(() => { if (!document.hidden) load(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+</script>
+<div id="login"><img src="icon-512.png" alt=""><h2>النسر لتأجير السيارات</h2>
+  <input id="lcode" type="password" autocomplete="current-password" placeholder="كود الدخول">
+  <button id="lgo">دخول</button><div class="note bad" id="lmsg"></div></div>
+<script>
+const API = "https://script.google.com/macros/s/AKfycbzNNEyi4Y8iUYvxnKi7mitOctNoPBi4EzveAv7hQPMo3FAAwy_K-qXd8XGYKOz5yBogUw/exec";
+const getCode = () => { try { return localStorage.getItem('eagle-code') || ''; } catch (e) { return ''; } };
+function apiPost(o) {
+  return fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ code: getCode() }, o)) }).then(r => r.json())
+    .then(d => { if (d.auth === false) { showLogin(d.msg); throw new Error(d.msg); } return d; });
+}
+function showLogin(msg) { $('login').classList.add('on'); $('lmsg').textContent = msg && getCode() ? msg : ''; }
+let pwaBusy = false;
+function pwaLoad() {
+  if (!getCode()) { showLogin(); return; }
+  if (pwaBusy) return; pwaBusy = true;
+  apiPost({ api: 'data' }).then(d => { $('login').classList.remove('on');
+      if (d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + d.user; render(d); })
+    .catch(e => { if ($('login').classList.contains('on')) return; render({ error: 'تعذّر الاتصال بالإنترنت، ستتم المحاولة مرة أخرى' }); })
+    .finally(() => { pwaBusy = false; });
+}
+$('lgo').onclick = () => { const c = $('lcode').value.trim(); if (!c) return;
+  try { localStorage.setItem('eagle-code', c); } catch (e) { } $('lmsg').textContent = 'جارٍ الدخول…'; pwaLoad(); };
+$('lcode').onkeydown = e => { if (e.key === 'Enter') $('lgo').click(); };
+$('fs').onclick = () => { if (!confirm('تسجيل الخروج من التطبيق؟')) return; try { localStorage.removeItem('eagle-code'); } catch (e) { } $('lcode').value = ''; showLogin(); };
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+pwaLoad();
+</script>
+</body>
+</html>
