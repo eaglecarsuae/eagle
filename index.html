@@ -57,6 +57,21 @@ header{padding-top:calc(12px + env(safe-area-inset-top))}
 #login input{width:100%;max-width:320px;background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:14px;padding:15px;font-size:18px;text-align:center}
 #login button{width:100%;max-width:320px;background:var(--gold);color:#1a1405;border:0;border-radius:14px;padding:15px;font-size:17px;font-weight:700}
 #login .note{min-height:20px}
+.fin-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ftile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 12px;text-align:right;color:var(--txt);font:inherit}
+.ftile i{font-style:normal;font-size:22px;display:block;margin-bottom:6px}.ftile b{display:block;font-size:15px}
+.ftile span{display:block;font-size:12px;color:var(--dim);margin-top:4px}.ftile em{font-style:normal;display:block;font-size:19px;font-weight:700;color:var(--gold);margin-top:6px}
+.ftile.wide{grid-column:1/-1}
+.fbar{display:flex;align-items:center;gap:8px}.fbar .back{background:var(--card);border:1px solid var(--line);color:var(--gold);border-radius:12px;padding:8px 14px;font-size:14px}
+.fbar h3{flex:1;font-size:17px}
+.fsum{display:flex;gap:8px;overflow-x:auto}.fsum div{flex:1;min-width:96px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center;font-size:11px;color:var(--dim)}
+.fsum b{display:block;font-size:16px;color:var(--txt)}
+.frow{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}.frow:last-child{border:0}
+.frow .mid b{font-size:14px}.amt{font-weight:700;font-size:15px;white-space:nowrap}.amt.red{color:var(--bad)}.amt.grn{color:var(--ok)}
+.fsec{font-size:13px;color:var(--gold);margin:6px 0 2px}
+.stale{background:#3a1717;border:1px solid var(--bad);color:#ffd2d2;border-radius:12px;padding:9px 12px;font-size:13px}
+.fupd{font-size:12px;color:var(--dim);text-align:center}
+.longnote{white-space:pre-wrap;font-size:13px;color:var(--dim);line-height:1.6;padding:10px 0}
 </style>
 </head>
 <body class="priv">
@@ -90,6 +105,7 @@ header{padding-top:calc(12px + env(safe-area-inset-top))}
 <section class="view" id="v-oil">
   <div class="card"><h2>الزيت المتبقي <small>بالألف كم · من أصل 10,000</small></h2><div class="rings" id="rings"></div></div>
 </section>
+<section class="view" id="v-fin"><div id="fin"></div></section>
 </main>
 
 <nav>
@@ -97,6 +113,7 @@ header{padding-top:calc(12px + env(safe-area-inset-top))}
   <button data-v="cars"><i>🚗</i>السيارات</button>
   <button data-v="map"><i>📍</i>الخريطة</button>
   <button data-v="oil"><i>🛢</i>الزيت</button>
+  <button data-v="fin"><i>💼</i>المالية</button>
 </nav>
 
 <div class="sheet" id="sheet"><div class="box" id="sbox"></div></div>
@@ -272,6 +289,124 @@ $('lcode').onkeydown = e => { if (e.key === 'Enter') $('lgo').click(); };
 $('fs').onclick = () => { if (!confirm('تسجيل الخروج من التطبيق؟')) return; try { localStorage.removeItem('eagle-code'); } catch (e) { } $('lcode').value = ''; showLogin(); };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 pwaLoad();
+</script>
+<script>
+// ===== «المالية»: password-protected view of the v5 workbook (active contracts, debts, bad debts, cases, fines)
+let finPin = '', finData = null, finView = 'home', finQ = '', finFilt = 'unpaid', finHiddenAt = 0;
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const money = n => n == null || n === '' ? '—' : (typeof n === 'number' ? Math.round(n).toLocaleString('en') + ' د' : esc(n));
+const sum = (a, f) => a.reduce((s, x) => s + (typeof f(x) === 'number' ? f(x) : 0), 0);
+const amtCls = n => typeof n === 'number' ? (n > 0 ? 'red' : n < 0 ? 'grn' : '') : '';
+const ageOf = g => { const t = Date.parse(String(g || '').replace(' ', 'T')); return isNaN(t) ? null : Math.round((Date.now() - t) / 60000); };
+const kv = (k, v) => v == null || v === '' ? '' : `<div class="kv"><span>${k}</span><span>${v}</span></div>`;
+const tel = p => p ? `<a class="btn" href="tel:${esc(String(p).replace(/\s/g, ''))}">📞 اتصال ${esc(p)}</a>` : '';
+
+function finLocked(msg) {
+  $('fin').innerHTML = `<div class="card"><h2>المالية <small>محمية برقم سري</small></h2>
+    <div class="pin" style="margin-top:0">الرقم السري للمالية<input id="finpin" type="password" inputmode="numeric" autocomplete="off"></div>
+    <button class="btn" id="fingo">فتح</button><div class="note ${msg ? 'bad' : ''}" id="finmsg">${esc(msg || '')}</div></div>`;
+  $('fingo').onclick = () => { const p = $('finpin').value.trim(); if (p) finFetch(p); };
+  $('finpin').onkeydown = e => { if (e.key === 'Enter') $('fingo').click(); };
+}
+function finFetch(pin) {
+  if ($('finmsg')) { $('finmsg').className = 'note'; $('finmsg').textContent = 'جارٍ التحميل…'; }
+  apiPost({ api: 'finance', pin: pin }).then(r => {
+    if (!r.ok) { finPin = ''; finData = null; finLocked(r.msg); return; }
+    finPin = pin; finData = r.data; finDraw();
+  }).catch(e => { if (!finData) finLocked('تعذّر الاتصال: ' + e.message); });
+}
+function finOpen() { if (finPin) finFetch(finPin); else finLocked(); }
+
+function finHead(title) {
+  const age = ageOf(finData.generated);
+  const warn = age != null && age > 30 ? `<div class="stale">⚠️ آخر تحديث من الإكسل منذ ${age > 120 ? Math.round(age / 60) + ' ساعة' : age + ' دقيقة'} — تأكد أن الكمبيوتر وGoogle Drive يعملان وأن ملف الإكسل محفوظ.</div>` : '';
+  return (title ? `<div class="fbar"><button class="back" id="fback">→ رجوع</button><h3>${title}</h3></div>` : '') + warn;
+}
+function finDraw() {
+  const D = finData; if (!D) return finLocked();
+  const A = D.active || [], Db = D.debts || {}, B = D.bad || {}, C = D.cases || {}, F = (D.fines || {}).rows || [];
+  const unpaid = F.filter(f => f.status === 'لم يتم الدفع');
+  const caseRem = sum(C.a || [], x => x.rem) + sum(C.b || [], x => x.rem);
+  const badTot = sum(B.a || [], x => x.rem) + sum(B.b || [], x => x.counted);
+  const owed = sum(A, x => (x.rem || 0) + (x.prev || 0) > 0 ? (x.rem || 0) + (x.prev || 0) : 0);
+  if (finView === 'home') {
+    $('fin').innerHTML = finHead('') + `<div class="fin-tiles">
+      <button class="ftile" data-f="active"><i>📄</i><b>العقود النشطة</b><span>${A.length} عقد مفتوح</span><em>${money(owed)}</em><span>مستحق على المستأجرين</span></button>
+      <button class="ftile" data-f="debts"><i>💳</i><b>المديونيات</b><span>${(Db.rows || []).length} عقد مغلق عليه رصيد</span><em>${money(Db.total)}</em></button>
+      <button class="ftile" data-f="bad"><i>⚠️</i><b>الديون المتعثرة</b><span>${(B.a || []).length + (B.b || []).length} حالة</span><em>${money(badTot)}</em></button>
+      <button class="ftile" data-f="cases"><i>⚖️</i><b>القضايا</b><span>${(C.a || []).length + (C.b || []).length} ملف</span><em>${money(caseRem)}</em><span>المتبقي</span></button>
+      <button class="ftile wide" data-f="fines"><i>🚦</i><b>المخالفات</b><span>${unpaid.length} غير مدفوعة من ${F.length}</span><em>${money(sum(unpaid, x => x.amount))}</em><span>غير مدفوعة</span></button>
+    </div>
+    <div class="fupd">آخر تحديث من الإكسل: ${esc(D.generated || '—')}</div>
+    <button class="btn" id="flock" style="background:#222834;color:var(--txt)">🔒 قفل المالية</button>`;
+    document.querySelectorAll('.ftile').forEach(b => b.onclick = () => { finView = b.dataset.f; finQ = ''; finDraw(); scrollTo(0, 0); });
+    $('flock').onclick = () => { finPin = ''; finData = null; finLocked(); };
+    return;
+  }
+  const titles = { active: 'العقود النشطة', debts: 'المديونيات', bad: 'الديون المتعثرة', cases: 'القضايا', fines: 'المخالفات' };
+  let top = '', rows = '';
+  const q = finQ.trim(), hit = o => !q || Object.values(o).some(v => String(v == null ? '' : v).includes(q));
+  const line = (i, name, sub, amt, cls) => `<div class="frow" data-i="${i}"><div class="mid"><b>${esc(name)}</b>${sub}</div><div class="amt ${cls}">${amt}</div></div>`;
+  let list = [];
+  if (finView === 'active') {
+    list = A.map(x => Object.assign({ _k: 'active', due: (x.rem || 0) + (x.prev || 0) }, x)).sort((a, b) => b.due - a.due);
+    top = `<div class="fsum"><div><b>${A.length}</b>عقد مفتوح</div><div><b>${money(owed)}</b>مستحق</div><div><b>${money(sum(A, x => x.paid))}</b>المدفوع</div></div>`;
+    rows = list.map((x, i) => hit(x) ? line(i, x.name, `عقد ${esc(x.no)} · ${esc(x.plate)} · من ${esc(x.start)}${x.nopay ? ' · ' + x.nopay + ' يوم بلا دفع' : ''}`, money(x.due), amtCls(x.due)) : '').join('');
+  } else if (finView === 'debts') {
+    list = (Db.rows || []).map(x => Object.assign({ _k: 'debts' }, x));
+    top = `<div class="fsum"><div><b>${list.length}</b>عقد</div><div><b>${money(Db.total)}</b>الإجمالي</div><div><b>${Db.oldest == null ? '—' : Db.oldest + ' يوم'}</b>أقدم دين</div></div>`;
+    rows = list.map((x, i) => hit(x) ? line(i, x.name, `عقد ${esc(x.no)} · ${esc(x.plate)} · منذ ${esc(x.since)} يوم${x.note ? ' · ' + esc(x.note) : ''}`, money(x.rem), 'red') : '').join('');
+  } else if (finView === 'bad') {
+    const a = (B.a || []).map(x => Object.assign({ _k: 'bad-a' }, x)), b = (B.b || []).map(x => Object.assign({ _k: 'bad-b' }, x));
+    list = a.concat(b);
+    top = `<div class="fsum"><div><b>${money(badTot)}</b>الإجمالي المحتسب</div><div><b>${a.length}</b>عقود متعثرة</div><div><b>${b.length}</b>ديون ورقية</div></div>`;
+    rows = `<div class="fsec">عقود من النظام</div>` + a.map((x, i) => hit(x) ? line(i, x.name, `عقد ${esc(x.no)}${x.nopay != null ? ' · ' + x.nopay + ' يوم بلا دفع' : ''}`, money(x.rem), 'red') : '').join('')
+      + `<div class="fsec">ديون ورقية قديمة</div>` + b.map((x, j) => hit(x) ? line(a.length + j, x.name, `${esc(x.status || '')}${x.date ? ' · ' + esc(x.date) : ''}`, money(x.amount), x.counted ? 'red' : '') : '').join('');
+  } else if (finView === 'cases') {
+    const a = (C.a || []).map(x => Object.assign({ _k: 'case-a' }, x)), b = (C.b || []).map(x => Object.assign({ _k: 'case-b' }, x)).sort((p, r) => (r.rem || 0) - (p.rem || 0));
+    list = a.concat(b);
+    top = `<div class="fsum"><div><b>${money(caseRem)}</b>المتبقي</div><div><b>${b.filter(x => x.status === 'قيد النظر').length}</b>قيد النظر</div><div><b>${a.length}</b>عند المحامي</div></div>`;
+    rows = `<div class="fsec">محوّلة للمحامي ولم تُرفع</div>` + a.map((x, i) => hit(x) ? line(i, x.name, `عقد ${esc(x.no)}`, money(x.rem), 'red') : '').join('')
+      + `<div class="fsec">القضايا المرفوعة</div>` + b.map((x, j) => hit(x) ? line(a.length + j, x.name, `${esc(x.status || '')} · ${esc(x.action || '')}${x.alert ? ` · <span style="color:var(--warn)">${esc(x.alert)}</span>` : ''}`, money(x.rem), x.rem > 0 ? 'red' : 'grn') : '').join('');
+  } else if (finView === 'fines') {
+    const flt = { unpaid: f => f.status === 'لم يتم الدفع', contract: f => f.status === 'في العقد', all: () => true };
+    list = F.map(x => Object.assign({ _k: 'fine' }, x)).filter(flt[finFilt]).filter(hit).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    top = `<div class="chips">${[['unpaid', 'غير مدفوعة'], ['contract', 'في العقد'], ['all', 'الكل']].map(([k, t]) => `<button class="chip ${finFilt === k ? 'on' : ''}" data-ff="${k}">${t}</button>`).join('')}</div>
+      <div class="fsum"><div><b>${list.length}</b>مخالفة</div><div><b>${money(sum(list, x => x.amount))}</b>المجموع</div></div>`;
+    rows = list.map((x, i) => hit(x) ? line(i, x.name || '—', `${esc(x.plate)} · ${esc(x.date)} · ${esc(x.status)}`, money(x.amount), x.status === 'لم يتم الدفع' ? 'red' : '') : '').join('');
+  }
+  $('fin').innerHTML = finHead(titles[finView]) + `<input class="search" id="fq" placeholder="ابحث بالاسم أو رقم العقد أو اللوحة" value="${esc(finQ)}">` + top
+    + `<div class="card">${rows || '<div class="empty">لا توجد بيانات</div>'}</div>`;
+  $('fback').onclick = () => { finView = 'home'; finDraw(); scrollTo(0, 0); };
+  $('fq').oninput = e => { finQ = e.target.value; const pos = e.target.selectionStart; finDraw(); const n = $('fq'); n.focus(); n.setSelectionRange(pos, pos); };
+  document.querySelectorAll('[data-ff]').forEach(b => b.onclick = () => { finFilt = b.dataset.ff; finDraw(); });
+  document.querySelectorAll('#fin .frow').forEach(r => r.onclick = () => finDetail(list[+r.dataset.i]));
+}
+function finDetail(x) {
+  if (!x) return;
+  let h = `<h2 style="margin-bottom:8px">${esc(x.name || '—')}</h2>`;
+  if (x._k === 'active') h += kv('رقم العقد', esc(x.no)) + kv('اللوحة', esc(x.plate)) + kv('نوع العقد', esc(x.type)) + kv('تاريخ التسليم', esc(x.start)) + kv('الإرجاع المتوقع', esc(x.expected))
+    + kv('السعر اليومي', money(x.daily)) + kv('عدد الأيام', esc(x.days)) + kv('الإجمالي', money(x.total)) + kv('المدفوع', money(x.paid)) + kv('باقي العقد', money(x.rem))
+    + kv('رصيد سابق', x.prev ? money(x.prev) : '') + kv('الإجمالي عليه', `<b style="color:${x.due > 0 ? 'var(--bad)' : 'var(--ok)'}">${money(x.due)}</b>`) + kv('آخر دفعة', esc(x.last)) + kv('أيام بلا دفع', esc(x.nopay)) + kv('المتابعة', esc(x.follow));
+  else if (x._k === 'debts') h += kv('رقم العقد', esc(x.no)) + kv('اللوحة', esc(x.plate)) + kv('من', esc(x.from)) + kv('تاريخ الاستلام', esc(x.back)) + kv('منذ', x.since + ' يوم')
+    + kv('الإجمالي', money(x.total)) + kv('المدفوع', money(x.paid)) + kv('الباقي عليه', `<b style="color:var(--bad)">${money(x.rem)}</b>`) + kv('آخر دفعة', esc(x.last)) + kv('ملاحظة', esc(x.note));
+  else if (x._k === 'bad-a' || x._k === 'case-a') h += kv('رقم العقد', esc(x.no)) + kv('تاريخ الاستلام', esc(x.back)) + kv('الباقي', `<b style="color:var(--bad)">${money(x.rem)}</b>`) + kv('آخر دفعة', esc(x.last)) + kv('أيام بلا دفع', esc(x.nopay));
+  else if (x._k === 'bad-b') h += kv('رقم العقد', esc(x.no)) + kv('التاريخ', esc(x.date)) + kv('المبلغ (كشف المالك)', money(x.amount)) + kv('المبلغ المحتسب', money(x.counted)) + kv('الحالة', esc(x.status));
+  else if (x._k === 'case-b') h += kv('رقم العقد', esc(x.no)) + kv('الإجراء', esc(x.action)) + kv('الحالة', esc(x.status)) + kv('آخر تحديث', esc(x.updated)) + kv('موعد الجلسة', esc(x.session))
+    + kv('المطلوب', money(x.req)) + kv('الواصل', money(x.got)) + kv('المتبقي', `<b style="color:${x.rem > 0 ? 'var(--bad)' : 'var(--ok)'}">${money(x.rem)}</b>`) + kv('تنبيه', esc(x.alert));
+  else if (x._k === 'fine') h += kv('التاريخ', esc(x.date)) + kv('اللوحة', esc(x.plate)) + kv('المبلغ', money(x.amount)) + kv('الحالة', esc(x.status)) + kv('الملف', esc(x.file))
+    + kv('رقم العقد', esc(x.no)) + kv('العميل وقت المخالفة', esc(x.renter)) + kv('تاريخ الدفع', esc(x.paid_on)) + kv('رقم المخالفة', esc(x.ref));
+  if (x.note) h += `<div class="longnote">${esc(x.note)}</div>`;
+  h += tel(x.phone) + `<button class="btn" style="background:#222834;color:var(--txt)" onclick="closeSheet()">إغلاق</button>`;
+  $('sheet').dataset.p = ''; $('sbox').innerHTML = h; $('sheet').classList.add('on');
+}
+if (typeof closeSheet !== 'function') window.closeSheet = () => $('sheet').classList.remove('on');
+document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.v === 'fin') finOpen(); });
+// lock again after the app was in the background for 10 minutes
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) finHiddenAt = Date.now();
+  else if (finPin && finHiddenAt && Date.now() - finHiddenAt > 10 * 60000) { finPin = ''; finData = null; finView = 'home'; finLocked(); }
+});
 </script>
 </body>
 </html>
