@@ -76,6 +76,11 @@ header{padding-top:calc(12px + env(safe-area-inset-top))}
 .stale{background:#3a1717;border:1px solid var(--bad);color:#ffd2d2;border-radius:12px;padding:9px 12px;font-size:13px}
 .fupd{font-size:12px;color:var(--dim);text-align:center}
 .longnote{white-space:pre-wrap;font-size:13px;color:var(--dim);line-height:1.6;padding:10px 0}
+.ftile.trs{border-color:var(--gold);background:linear-gradient(135deg,#2a2412,var(--card))}
+.trs-total{background:linear-gradient(135deg,#1d2a44,#0f1726);border:1px solid var(--gold);border-radius:16px;padding:14px;text-align:center}
+.trs-total span{display:block;font-size:13px;color:var(--dim)}.trs-total b{display:block;font-size:30px;color:var(--gold);margin:4px 0}
+.trs-total small,.fsum small{display:block;font-size:10px;color:var(--dim);margin-top:2px}
+.warnbox{background:#3a3112;border:1px solid var(--warn);color:#ffe7a8;border-radius:12px;padding:9px 12px;font-size:13px}
 </style>
 </head>
 <body class="priv">
@@ -349,8 +354,10 @@ function finDraw() {
   const openLiens = LI.filter(l => String(l.status || '').includes('لم يُفك'));
   const months = (M.rows || []).filter(r => r.m !== 'الإجمالي'), yearTot = (M.rows || []).find(r => r.m === 'الإجمالي') || {};
   const cars = PR.rows || [], started = cars.some(c => (c.months || 0) > 0);
+  if (finView.startsWith('trs')) return trsDraw();
   if (finView === 'home') {
     $('fin').innerHTML = finHead('') + (openLiens.length ? `<div class="stale" id="flien" style="cursor:pointer">🏦 سيارات سُدّدت أقساطها ولم يُفك رهنها بعد: ${openLiens.map(l => esc(l.plate)).join('، ')}</div>` : '') + `<div class="fin-tiles">
+      <button class="ftile wide trs" data-f="trs"><i>🔐</i><b>الخزينة</b><span>${trsData ? 'الإجمالي' : 'محمية برقم سري خاص'}</span>${trsData ? `<em>${money((trsData.summary || {}).total)}</em>` : ''}</button>
       <button class="ftile" data-f="pay"><i>💵</i><b>التحصيل</b><span>اليوم</span><em>${money(dayNet)}</em><span>هذا الشهر: ${money(monNet)}</span></button>
       <button class="ftile" data-f="month"><i>📊</i><b>التقرير الشهري</b><span>سنة ${esc(M.year || '—')}</span><em>${money(yearTot.net)}</em><span>صافي الربح</span></button>
       <button class="ftile" data-f="profit"><i>🚗</i><b>ربحية السيارات</b><span>${cars.length} سيارة</span>${started ? `<em>${money(PR.net)}</em><span>✔ ${PR.keep || 0} · ⚠ ${PR.watch || 0} · ✖ ${PR.sell || 0}</span>` : `<span style="color:var(--warn)">يبدأ التقييم في 1/1/2027</span>`}</button>
@@ -364,7 +371,7 @@ function finDraw() {
     <div class="fupd">آخر تحديث من الإكسل: ${esc(D.generated || '—')}</div>
     <button class="btn" id="flock" style="background:#222834;color:var(--txt)">🔒 قفل المالية</button>`;
     document.querySelectorAll('.ftile').forEach(b => b.onclick = () => { finView = b.dataset.f; finQ = ''; finDay = ''; finDraw(); scrollTo(0, 0); });
-    $('flock').onclick = () => { finPin = ''; finData = null; finLocked(); };
+    $('flock').onclick = () => { finPin = ''; finData = null; trsPin = ''; trsData = null; finLocked(); };
     if ($('flien')) $('flien').onclick = () => { finView = 'liens'; finQ = ''; finDraw(); scrollTo(0, 0); };
     return;
   }
@@ -435,6 +442,96 @@ function finDraw() {
   if ($('fday')) { $('fday').onchange = e => { finDay = e.target.value; finDraw(); }; $('ftoday').onclick = () => { finDay = ''; finDraw(); }; }
   document.querySelectorAll('#fin .frow').forEach(r => r.onclick = () => finDetail(list[+r.dataset.i]));
 }
+
+// ===== «الخزينة»: inside المالية, with its own PIN (TRS_PIN), read from treasury-data.json
+let trsPin = '', trsData = null, trsWho = 'all';
+const trsBack = () => `<div class="fbar"><button class="back" id="fback">→ رجوع</button><h3>الخزينة</h3></div>`;
+function trsLocked(msg) {
+  $('fin').innerHTML = trsBack() + `<form class="card" id="trsform" action="#" autocomplete="off"><h2>الخزينة <small>محمية برقم سري خاص</small></h2>
+    <div class="pin" style="margin-top:0">الرقم السري للخزينة<input id="trspin" type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off"></div>
+    <button class="btn" type="submit">فتح</button><div class="note ${msg ? 'bad' : ''}" id="trsmsg">${esc(msg || '')}</div></form>`;
+  $('fback').onclick = () => { finView = 'home'; finDraw(); scrollTo(0, 0); };
+  $('trsform').onsubmit = e => { e.preventDefault(); const p = $('trspin').value.trim(); if (p) { $('trspin').blur(); trsFetch(p); } };
+}
+function trsFetch(pin) {
+  if ($('trsmsg')) { $('trsmsg').className = 'note'; $('trsmsg').textContent = 'جارٍ التحميل…'; }
+  apiPost({ api: 'treasury', pin: pin }).then(r => {
+    if (!r.ok) { trsPin = ''; trsData = null; if (finView.startsWith('trs')) { finView = 'trs'; trsLocked(r.msg); } return; }
+    trsPin = pin; trsData = r.data; if (finView.startsWith('trs')) trsDraw();
+  }).catch(e => { if (!trsData && finView.startsWith('trs')) trsLocked('تعذّر الاتصال: ' + e.message); });
+}
+const tIn = k => /داخل|وارد|سداد|رجّع|رجع/.test(String(k || ''));
+const tOut = k => /خارج|منصرف|سلفة|أخذ/.test(String(k || ''));
+const tCls = k => tIn(k) ? 'grn' : tOut(k) ? 'red' : '';
+const tAmt = (k, a) => money(tOut(k) && typeof a === 'number' ? -a : a);
+function trsDraw() {
+  if (!trsData) return trsPin ? trsFetch(trsPin) : trsLocked();
+  const D = trsData, S = D.summary || {}, mon = todayStr().slice(0, 7);
+  const thisMon = r => String(r.date || '').startsWith(mon);
+  const SYS = D.systems || [], MAN = D.manual || [], OM = D.omda || {}, TM = D.tm || {}, LO = D.loans || {};
+  const omRow = n => (OM.sum || []).find(r => String(r.item || '').includes(n)) || {};
+  const tmRow = n => (TM.sum || []).find(r => r.item === n) || {};
+  const owed = (LO.total || {}).bal;
+  const unset = SYS.filter(r => !r.acc).length + MAN.filter(r => r.alert).length + (OM.rows || []).filter(r => r.alert).length + (TM.rows || []).filter(r => r.alert).length;
+  if (finView === 'trs') {
+    $('fin').innerHTML = trsBack() + `<div class="trs-total"><span>الإجمالي</span><b>${money(S.total)}</b><small>${esc(S.open_total || '')}</small></div>
+      <div class="fsum"><div><b>${money(S.cash)}</b>كاش<small>${esc(S.open_cash || '')}</small></div><div><b>${money(S.bank)}</b>بنك<small>${esc(S.open_bank || '')}</small></div><div><b style="color:${S.card < 0 ? 'var(--bad)' : ''}">${money(S.card)}</b>بطاقة<small>${esc(S.open_card || '')}</small></div></div>
+      ${S.alert ? `<div class="warnbox">${esc(S.alert)}</div>` : ''}
+      <div class="fin-tiles">
+      <button class="ftile" data-t="trs-man"><i>✍️</i><b>حركات يدوية</b><span>عدد الحركات: ${MAN.length}</span><em>${MAN.filter(thisMon).length}</em><span>حركات هذا الشهر</span></button>
+      <button class="ftile" data-t="trs-sys"><i>🔄</i><b>من الأنظمة</b><span>السيارات والعقارات</span><em>${money(sum(SYS.filter(thisMon), r => tIn(r.kind) ? r.amount : -(r.amount || 0)))}</em><span>صافي هذا الشهر</span></button>
+      <button class="ftile" data-t="trs-omda"><i>🧾</i><b>العمدة</b><span>صافي المنصرف</span><em>${money(omRow('صافي').month)}</em><span>هذا الشهر</span></button>
+      <button class="ftile" data-t="trs-tm"><i>👥</i><b>طارق ومحمود</b><span>المصاريف</span><em>${money(tmRow('الإجمالي').month)}</em><span>هذا الشهر</span></button>
+      <button class="ftile wide" data-t="trs-loans"><i>🤝</i><b>السلف</b><span>عدد المدينين: ${(LO.people || []).filter(p => p.bal > 0).length}</span><em>${money(owed)}</em><span>المستحق على الغير</span></button>
+      </div>
+      <div class="fupd">آخر حفظ لملف الخزينة: ${esc(D.source_saved || '—')}${unset ? ` · حركات تحتاج مراجعة: ${unset}` : ''}</div>
+      <button class="btn" id="tlock" style="background:#222834;color:var(--txt)">🔒 قفل الخزينة</button>`;
+    $('fback').onclick = () => { finView = 'home'; finDraw(); scrollTo(0, 0); };
+    document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { finView = b.dataset.t; finQ = ''; trsWho = 'all'; trsDraw(); scrollTo(0, 0); });
+    $('tlock').onclick = () => { trsPin = ''; trsData = null; finView = 'home'; finDraw(); };
+    return;
+  }
+  const titles = { 'trs-man': 'حركات يدوية', 'trs-sys': 'من الأنظمة', 'trs-omda': 'العمدة', 'trs-tm': 'مصاريف طارق ومحمود', 'trs-loans': 'السلف' };
+  const q = finQ.trim(), hit = o => !q || Object.values(o).some(v => String(v == null ? '' : v).includes(q));
+  const line = (i, name, sub, amt, cls) => `<div class="frow" data-i="${i}"><div class="mid"><b>${esc(name)}</b>${sub}</div><div class="amt ${cls}">${amt}</div></div>`;
+  const newest = a => a.slice().sort((x, y) => String(y.date).localeCompare(String(x.date)));
+  const warn = t => t ? ` · <span style="color:var(--warn)">${esc(t)}</span>` : '';
+  let top = '', rows = '', list = [];
+  if (finView === 'trs-sys') {
+    list = newest(SYS).map(x => Object.assign({ _k: 'tsys', name: x.desc }, x));
+    const m = SYS.filter(thisMon);
+    top = `<div class="fsum"><div><b style="color:var(--ok)">${money(sum(m.filter(r => tIn(r.kind)), r => r.amount))}</b>الوارد هذا الشهر</div><div><b style="color:var(--bad)">${money(sum(m.filter(r => !tIn(r.kind)), r => r.amount))}</b>المنصرف هذا الشهر</div></div>`;
+    rows = list.map((x, i) => hit(x) ? line(i, x.desc, `${esc(x.date)} · ${esc(x.sys)} · ${x.acc ? esc(x.acc) : '<span style="color:var(--warn)">لم يُحدَّد الحساب</span>'}`, tAmt(x.kind, x.amount), tCls(x.kind)) : '').join('');
+  } else if (finView === 'trs-man') {
+    list = newest(MAN).map(x => Object.assign({ _k: 'tman', name: x.desc }, x));
+    const m = MAN.filter(thisMon);
+    top = `<div class="fsum"><div><b style="color:var(--ok)">${money(sum(m.filter(r => tIn(r.kind)), r => r.amount))}</b>الوارد هذا الشهر</div><div><b style="color:var(--bad)">${money(sum(m.filter(r => tOut(r.kind)), r => r.amount))}</b>المنصرف هذا الشهر</div><div><b>${money(sum(m.filter(r => !tIn(r.kind) && !tOut(r.kind)), r => r.amount))}</b>التحويلات</div></div>`;
+    rows = list.map((x, i) => hit(x) ? line(i, x.desc, `${esc(x.date)} · ${esc(x.cat || '')} · ${esc(x.acc || '')}${x.to ? ' ← ' + esc(x.to) : ''}${warn(x.alert)}`, tAmt(x.kind, x.amount), tCls(x.kind)) : '').join('');
+  } else if (finView === 'trs-omda') {
+    list = newest(OM.rows || []).map(x => Object.assign({ _k: 'tomda', name: x.reason || x.kind }, x));
+    top = `<div class="fsum">${(OM.sum || []).map(r => `<div><b>${money(r.month)}</b>${esc(r.item)} هذا الشهر<small>من البداية: ${money(r.all)}</small></div>`).join('')}</div>`;
+    rows = list.map((x, i) => hit(x) ? line(i, x.name, `${esc(x.date)} · ${esc(x.kind)} · ${esc(x.acc || '')}${warn(x.alert)}`, tAmt(x.kind, x.amount), tCls(x.kind)) : '').join('');
+  } else if (finView === 'trs-tm') {
+    list = newest(TM.rows || []).filter(x => trsWho === 'all' || x.person === trsWho).map(x => Object.assign({ _k: 'ttm', name: x.desc || x.item }, x));
+    top = `<div class="chips">${[['all', 'الكل'], ['طارق', 'طارق'], ['محمود', 'محمود']].map(([k, t]) => `<button class="chip ${trsWho === k ? 'on' : ''}" data-w="${k}">${t}</button>`).join('')}</div>
+      <div class="fsum">${(TM.sum || []).map(r => `<div><b>${money(r.month)}</b>${esc(r.item)} هذا الشهر<small>الشهر الماضي: ${money(r.last)}</small></div>`).join('')}</div>`;
+    rows = list.map((x, i) => hit(x) ? line(i, x.name, `${esc(x.date)} · ${esc(x.person)} · ${esc(x.item || '')} · ${esc(x.acc || '')}${warn(x.alert)}`, money(x.amount), 'red') : '').join('');
+  } else if (finView === 'trs-loans') {
+    const ppl = (LO.people || []).slice().sort((a, b) => (b.bal || 0) - (a.bal || 0));
+    list = ppl.map(x => Object.assign({ _k: 'tperson' }, x)).concat(newest(LO.rows || []).map(x => Object.assign({ _k: 'tloan' }, x)));
+    const lt = LO.total || {};
+    top = `<div class="fsum"><div><b>${money(lt.given)}</b>إجمالي السلف</div><div><b>${money(lt.paid)}</b>المسدَّد</div><div><b style="color:var(--bad)">${money(lt.bal)}</b>المستحق</div></div>`;
+    rows = `<div class="fsec">المستلفون</div>` + ppl.map((x, i) => hit(x) ? line(i, x.name, `سلف ${money(x.given)} · سدّد ${money(x.paid)}`, money(x.bal), x.bal > 0 ? 'red' : 'grn') : '').join('')
+      + `<div class="fsec">الحركات</div>` + list.slice(ppl.length).map((x, j) => hit(x) ? line(ppl.length + j, x.name, `${esc(x.date)} · ${esc(x.kind)} · ${esc(x.acc || '')}${warn(x.alert)}`, tAmt(x.kind, x.amount), tCls(x.kind)) : '').join('');
+  }
+  $('fin').innerHTML = `<div class="fbar"><button class="back" id="fback">→ رجوع</button><h3>${titles[finView] || 'الخزينة'}</h3></div>`
+    + `<input class="search" id="fq" placeholder="ابحث في الحركات" value="${esc(finQ)}">` + top
+    + `<div class="card">${rows || '<div class="empty">لا توجد بيانات</div>'}</div>`;
+  $('fback').onclick = () => { finView = 'trs'; finQ = ''; trsDraw(); scrollTo(0, 0); };
+  $('fq').oninput = e => { finQ = e.target.value; const pos = e.target.selectionStart; trsDraw(); const n = $('fq'); n.focus(); n.setSelectionRange(pos, pos); };
+  document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { trsWho = b.dataset.w; trsDraw(); });
+  document.querySelectorAll('#fin .frow').forEach(r => r.onclick = () => finDetail(list[+r.dataset.i]));
+}
 function finDetail(x) {
   if (!x) return;
   let h = `<h2 style="margin-bottom:8px">${esc(x.name || '—')}</h2>`;
@@ -462,6 +559,13 @@ function finDetail(x) {
     + kv('العائد السنوي', pct(x.yield)) + kv('عمر السيارة', x.age == null ? '' : x.age + ' سنوات') + kv('العداد', x.km == null ? '' : Math.round(x.km).toLocaleString('en') + ' كم')
     + (x.why ? `<div class="longnote">${esc(x.why)}</div>` : '');
   else if (x._k === 'lien') h += kv('النوع', esc(x.type)) + kv('الجهة المرهونة لها', esc(x.bank)) + kv('تاريخ آخر قسط', esc(x.last)) + kv('الحالة', esc(x.status)) + kv('تاريخ فك الرهن', esc(x.released));
+  else if (x._k === 'tsys') h += kv('التاريخ', esc(x.date)) + kv('النظام', esc(x.sys)) + kv('الورقة', esc(x.sheet)) + kv('النوع', esc(x.kind)) + kv('المبلغ', money(x.amount))
+    + kv('طريقة الدفع في النظام', esc(x.method)) + kv('الحساب', x.acc ? esc(x.acc) : '<span style="color:var(--warn)">لم يُحدَّد</span>');
+  else if (x._k === 'tman') h += kv('التاريخ', esc(x.date)) + kv('التصنيف', esc(x.cat)) + kv('النوع', esc(x.kind)) + kv('المبلغ', money(x.amount)) + kv('الحساب', esc(x.acc)) + kv('إلى حساب', esc(x.to)) + kv('تنبيه', esc(x.alert));
+  else if (x._k === 'tomda') h += kv('التاريخ', esc(x.date)) + kv('النوع', esc(x.kind)) + kv('المبلغ', money(x.amount)) + kv('السبب', esc(x.reason)) + kv('من/إلى حساب', esc(x.acc)) + kv('تنبيه', esc(x.alert));
+  else if (x._k === 'ttm') h += kv('التاريخ', esc(x.date)) + kv('الشخص', esc(x.person)) + kv('البند', esc(x.item)) + kv('البيان', esc(x.desc)) + kv('المبلغ', money(x.amount)) + kv('من حساب', esc(x.acc)) + kv('تنبيه', esc(x.alert));
+  else if (x._k === 'tperson') h += kv('إجمالي السلف', money(x.given)) + kv('المسدَّد', money(x.paid)) + kv('الرصيد المستحق', `<b style="color:${x.bal > 0 ? 'var(--bad)' : 'var(--ok)'}">${money(x.bal)}</b>`);
+  else if (x._k === 'tloan') h += kv('التاريخ', esc(x.date)) + kv('النوع', esc(x.kind)) + kv('المبلغ', money(x.amount)) + kv('الحساب', esc(x.acc)) + kv('البيان', esc(x.desc)) + kv('رصيده المستحق', money(x.bal)) + kv('تنبيه', esc(x.alert));
   if (x.note) h += `<div class="longnote">${esc(x.note)}</div>`;
   const owe = x._k === 'active' ? x.due : x._k === 'bad-b' ? x.amount : /^(debts|bad-a|case-a|case-b)$/.test(x._k) ? x.rem : null;
   h += wa(x, owe) + tel(x.phone) +`<button class="btn" style="background:#222834;color:var(--txt)" onclick="closeSheet()">إغلاق</button>`;
@@ -482,14 +586,14 @@ window.addEventListener('popstate', () => {
   if (navSkip) { navSkip = false; return; }
   navArmed = false;
   if ($('sheet').classList.contains('on')) { $('sheet').classList.remove('on'); $('sheet').dataset.p = ''; }
-  else if (curTab().v === 'fin' && finData && finView !== 'home') { finView = 'home'; finQ = ''; finDraw(); scrollTo(0, 0); }
+  else if (curTab().v === 'fin' && finData && finView !== 'home') { finView = finView.startsWith('trs-') ? 'trs' : 'home'; finQ = ''; finDraw(); scrollTo(0, 0); }
   else if (curTab().v && curTab().v !== 'home') document.querySelector('nav button[data-v="home"]').click();
   setTimeout(navSync, 0);
 });
 // lock again after the app was in the background for 10 minutes
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) finHiddenAt = Date.now();
-  else if (finPin && finHiddenAt && Date.now() - finHiddenAt > 10 * 60000) { finPin = ''; finData = null; finView = 'home'; finLocked(); }
+  else if (finPin && finHiddenAt && Date.now() - finHiddenAt > 10 * 60000) { finPin = ''; finData = null; trsPin = ''; trsData = null; finView = 'home'; finLocked(); }
 });
 </script>
 </body>
