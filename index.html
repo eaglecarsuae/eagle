@@ -51,6 +51,7 @@ body.priv .sec{filter:blur(7px);user-select:none}
 .leaflet-container{background:#1b1f27}.tiles{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5)}
 .mk{background:var(--c);border:2px solid #fff;border-radius:50%;width:14px;height:14px;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
 .mk span{position:absolute;top:-19px;left:50%;transform:translateX(-50%);font:700 11px Tahoma;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap}
+html,body{overscroll-behavior-y:none}  /* no accidental pull-to-refresh; data refreshes itself every 30 s */
 header{padding-top:calc(12px + env(safe-area-inset-top))}
 #login{position:fixed;inset:0;z-index:2000;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:30px}
 #login.on{display:flex}#login img{width:150px}#login h2{font-size:22px;color:var(--gold)}
