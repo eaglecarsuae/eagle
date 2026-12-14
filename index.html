@@ -265,7 +265,7 @@ load(); setInterval(() => { if (!document.hidden) load(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 </script>
 <div id="login"><img src="icon-512.png" alt=""><h2>النسر لتأجير السيارات</h2>
-  <input id="lcode" type="password" autocomplete="current-password" placeholder="كود الدخول">
+  <input id="lcode" type="password" autocomplete="current-password" enterkeyhint="go" placeholder="كود الدخول">
   <button id="lgo">دخول</button><div class="note bad" id="lmsg"></div></div>
 <script>
 const API = "https://script.google.com/macros/s/AKfycbzNNEyi4Y8iUYvxnKi7mitOctNoPBi4EzveAv7hQPMo3FAAwy_K-qXd8XGYKOz5yBogUw/exec";
@@ -286,7 +286,7 @@ function pwaLoad() {
 }
 $('lgo').onclick = () => { const c = $('lcode').value.trim(); if (!c) return;
   try { localStorage.setItem('eagle-code', c); } catch (e) { } $('lmsg').textContent = 'جارٍ الدخول…'; pwaLoad(); };
-$('lcode').onkeydown = e => { if (e.key === 'Enter') $('lgo').click(); };
+$('lcode').onkeydown = e => { if (e.key === 'Enter' || e.keyCode === 13) { e.preventDefault(); $('lgo').click(); } };
 $('fs').onclick = () => { if (!confirm('تسجيل الخروج من التطبيق؟')) return; try { localStorage.removeItem('eagle-code'); } catch (e) { } $('lcode').value = ''; showLogin(); };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 pwaLoad();
@@ -312,11 +312,11 @@ let finDay = '';
 const tel = p =>p ? `<a class="btn" href="tel:${esc(String(p).replace(/\s/g, ''))}">📞 اتصال ${esc(p)}</a>` : '';
 
 function finLocked(msg) {
-  $('fin').innerHTML = `<div class="card"><h2>المالية <small>محمية برقم سري</small></h2>
-    <div class="pin" style="margin-top:0">الرقم السري للمالية<input id="finpin" type="password" inputmode="numeric" autocomplete="off"></div>
-    <button class="btn" id="fingo">فتح</button><div class="note ${msg ? 'bad' : ''}" id="finmsg">${esc(msg || '')}</div></div>`;
-  $('fingo').onclick = () => { const p = $('finpin').value.trim(); if (p) finFetch(p); };
-  $('finpin').onkeydown = e => { if (e.key === 'Enter') $('fingo').click(); };
+  // a real <form>, so the keyboard's «ذهاب / Go» key submits it on every Android keyboard
+  $('fin').innerHTML = `<form class="card" id="finform" action="#" autocomplete="off"><h2>المالية <small>محمية برقم سري</small></h2>
+    <div class="pin" style="margin-top:0">الرقم السري للمالية<input id="finpin" type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off"></div>
+    <button class="btn" id="fingo" type="submit">فتح</button><div class="note ${msg ? 'bad' : ''}" id="finmsg">${esc(msg || '')}</div></form>`;
+  $('finform').onsubmit = e => { e.preventDefault(); const p = $('finpin').value.trim(); if (p) { $('finpin').blur(); finFetch(p); } };
 }
 function finFetch(pin) {
   if ($('finmsg')) { $('finmsg').className = 'note'; $('finmsg').textContent = 'جارٍ التحميل…'; }
