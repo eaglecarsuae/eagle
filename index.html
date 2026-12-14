@@ -465,6 +465,23 @@ function finDetail(x) {
 }
 if (typeof closeSheet !== 'function') window.closeSheet = () => $('sheet').classList.remove('on');
 document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.v === 'fin') finOpen(); });
+// phone Back button: step back inside the app (close the card → finance home → main tab) instead of leaving it
+let navArmed = false, navSkip = false;
+const curTab = () => (document.querySelector('nav button.on') || {}).dataset || {};
+const isDeep = () => $('sheet').classList.contains('on') || (curTab().v && curTab().v !== 'home') || (curTab().v === 'fin' && finData && finView !== 'home');
+function navSync() {
+  if (isDeep() && !navArmed) { history.pushState({ eagle: 1 }, ''); navArmed = true; }
+  else if (!isDeep() && navArmed) { navArmed = false; navSkip = true; history.back(); }
+}
+document.addEventListener('click', () => setTimeout(navSync, 0));
+window.addEventListener('popstate', () => {
+  if (navSkip) { navSkip = false; return; }
+  navArmed = false;
+  if ($('sheet').classList.contains('on')) { $('sheet').classList.remove('on'); $('sheet').dataset.p = ''; }
+  else if (curTab().v === 'fin' && finData && finView !== 'home') { finView = 'home'; finQ = ''; finDraw(); scrollTo(0, 0); }
+  else if (curTab().v && curTab().v !== 'home') document.querySelector('nav button[data-v="home"]').click();
+  setTimeout(navSync, 0);
+});
 // lock again after the app was in the background for 10 minutes
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) finHiddenAt = Date.now();
