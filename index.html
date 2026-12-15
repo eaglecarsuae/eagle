@@ -26,7 +26,7 @@ main{padding:12px 14px;display:flex;flex-direction:column;gap:12px}
 .kpis .kpi:nth-child(4){background:#2b231f;border-color:#4d3c32;color:#c3cad6}.kpis #k4{color:#f3c7a5}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
 .card h2{font-size:15px;margin-bottom:8px;display:flex;justify-content:space-between}.card h2 small{color:var(--dim);font-weight:400}
-#map,#map2{height:230px;border-radius:14px;overflow:hidden;border:1px solid var(--line)}#map2{height:calc(100vh - 150px)}
+#map,#map2{height:230px;border-radius:14px;overflow:hidden;border:1px solid var(--line)}#map2{height:calc(100vh - 175px);height:calc(100dvh - 175px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
 .row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
 .plate{font-weight:700;font-size:16px;min-width:58px;letter-spacing:.5px}
 .mid{flex:1;font-size:13px;color:var(--dim)}.mid b{color:var(--txt);font-weight:600;display:block;font-size:14px}
@@ -832,7 +832,7 @@ $('rpplay').innerHTML = IC_PLAY; $('rpplay').onclick = () => RP.timer ? rpStop()
 $('rps').oninput = e => { rpStop(); if (RP.last) { RP.t = +e.target.value; rpDraw(); } };
 $('rpdays').onclick = e => { const b = e.target.closest('[data-d]'); if (b && b.dataset.d !== RP.day) rpLoad(b.dataset.d); };
 document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v !== 'map') rpClose();
-  else if (m2 && !m2._rp) { m2._rp = true; const c = L.control({ position: 'bottomleft' }); c.onAdd = () => { const x = L.DomUtil.create('button', 'rpbtn'); x.type = 'button'; x.textContent = 'شريط اليوم'; L.DomEvent.disableClickPropagation(x); x.onclick = rpOpen; return x; }; c.addTo(m2); } });
+  else if (m2 && !m2._rp) { m2._rp = true; const c = L.control({ position: 'topright' }); c.onAdd = () => { const x = L.DomUtil.create('button', 'rpbtn'); x.type = 'button'; x.textContent = 'شريط اليوم'; L.DomEvent.disableClickPropagation(x); x.onclick = rpOpen; return x; }; c.addTo(m2); } });
 L.DomEvent.disableClickPropagation($('rp'));
 
 // ===== «دوري السيارات» (inside «المالية», so it needs its PIN): net money collected per car in a month =====
