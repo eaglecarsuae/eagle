@@ -7,12 +7,12 @@
 <title>Eagle</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-title" content="Eagle"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="leaflet.css">
 <style>
 :root{--bg:#0d0f14;--card:#161a22;--line:#262c38;--gold:#d4a84a;--txt:#eef1f6;--dim:#8d96a8;--ok:#2ec27e;--warn:#f0a030;--bad:#ef4b4b;--blue:#4a9eff}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{background:var(--bg);color:var(--txt);font-family:"Segoe UI",Tahoma,system-ui,sans-serif;font-size:15px;padding-bottom:76px}
-header{position:sticky;top:0;z-index:500;background:rgba(13,15,20,.92);backdrop-filter:blur(10px);padding:12px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+header{position:sticky;top:0;z-index:500;background:var(--bg);padding:12px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
 header h1{font-size:18px;font-weight:700;flex:1}header h1 small{display:block;font-size:11px;color:var(--gold);font-weight:600}
 .eye{background:var(--card);border:1px solid var(--line);color:var(--gold);border-radius:12px;width:44px;height:44px;font-size:20px}
 .fresh{font-size:11px;color:var(--dim);text-align:left}.fresh b{color:var(--ok)}
@@ -51,6 +51,8 @@ body.priv .sec{filter:blur(7px);user-select:none}
 .leaflet-container{background:#1b1f27}.tiles{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5)}
 .mk{background:var(--c);border:2px solid #fff;border-radius:50%;width:14px;height:14px;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
 .mk span{position:absolute;top:-19px;left:50%;transform:translateX(-50%);font:700 11px Tahoma;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap}
+button:active,.row:active,.frow:active,.ring:active{opacity:.55}  /* instant touch feedback */
+.sheet .box{overscroll-behavior:contain}
 html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body,body *:not(.leaflet-container):not(.leaflet-container *){touch-action:pan-x pan-y}
 input,select,textarea,input.search{font-size:max(16px,1em)}  /* iPhone zooms in on fields smaller than 16px */
@@ -131,7 +133,7 @@ header{padding-top:calc(12px + env(safe-area-inset-top))}
 <div class="sheet" id="sheet"><div class="box" id="sbox"></div></div>
 
 <div id="err" style="display:none;position:fixed;top:70px;left:12px;right:12px;z-index:950;background:#3a1717;border:1px solid #ef4b4b;color:#ffd2d2;border-radius:12px;padding:10px 12px;font-size:13px"></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="leaflet.js"></script>
 <script>
 const SPEED = 120, $ = id => document.getElementById(id);
 let canEng = true, cars = [], filt = 'all', m1 = null, m2 = null, L1 = null, L2 = null, firstFit = { map: false, map2: false };
@@ -160,8 +162,11 @@ function ageMin(c, D) {
 function tagOf(c) { return c.ret != null && c.ret < 0 ? ['متأخرة', 't-bad'] : c.ret === 0 ? ['ترجع اليوم', 't-warn'] : c.rented ? ['مؤجرة', 't-ok'] : ['متاحة', 't-blue']; }
 const F = { all: ['الكل', c => true], rent: ['مؤجرة', c => c.rented], free: ['متاحة', c => !c.rented], move: ['متحركة', c => c.spd > 0], late: ['متأخرة', c => c.ret != null && c.ret < 0] };
 
+// write to the page only when something really changed, so the 30 s refresh never makes the screen jump
+function setH(id, h) { const e = $(id); if (e._h !== h) { e._h = h; e.innerHTML = h; } }
+
 function render(D) {
-  if (D.error) { $('err').textContent = D.error; $('err').style.display = 'block'; return; }
+  if (D.error) { $('fresh').textContent = 'غير متصل'; $('err').textContent = D.error; $('err').style.display = 'block'; return; }
   $('err').style.display = 'none'; canEng = D.can_engine !== false;
   const n = new Date(), today = new Date(n.getFullYear(), n.getMonth(), n.getDate());
   cars = D.cars.map(c => {
@@ -171,7 +176,7 @@ function render(D) {
 
   $('k1').textContent = cars.length; $('k2').textContent = cars.filter(c => c.rented).length;
   $('k3').textContent = cars.filter(c => !c.rented).length; $('k4').textContent = cars.filter(c => c.spd > 0).length;
-  $('fresh').innerHTML = '<b>●</b> مباشر<br>' + (D.gps_time || '').slice(11, 16);
+  $('fresh').innerHTML = (D.cached ? 'آخر تحديث' : '<b>●</b> مباشر') + '<br>' + (D.gps_time || '').slice(11, 16);
 
   const T = [];
   cars.forEach(c => { if (c.spd > SPEED) T.push([0, c, 'سرعة ' + Math.round(c.spd), 't-bad']); });
@@ -182,37 +187,37 @@ function render(D) {
   cars.forEach(c => { if (c.oil != null && c.oil < 500) T.push([4, c, 'الزيت ' + (c.oil < 0 ? 'متأخر' : 'باقي ' + c.oil + ' كم'), 't-warn']); });
   T.sort((a, b) => a[0] - b[0]);
   $('tcount').textContent = T.length + ' مهمة'; $('nb').textContent = T.length || ''; $('nb').style.display = T.length ? '' : 'none';
-  $('today').innerHTML = T.length ? T.map(([, c, txt, cls]) =>
+  setH('today', T.length ? T.map(([, c, txt, cls]) =>
     `<div class="row" data-p="${c.plate}"><span class="plate">${c.plate}</span><span class="mid">${c.model}</span><span class="tag ${cls}">${txt}</span></div>`).join('')
-    : '<div class="empty">لا توجد مهام اليوم</div>';
+    : '<div class="empty">لا توجد مهام اليوم</div>');
 
-  $('chips').innerHTML = Object.entries(F).map(([k, [nm]]) => `<button class="chip${k === filt ? ' on' : ''}" data-f="${k}">${nm} (${cars.filter(F[k][1]).length})</button>`).join('');
+  setH('chips', Object.entries(F).map(([k, [nm]]) => `<button class="chip${k === filt ? ' on' : ''}" data-f="${k}">${nm} (${cars.filter(F[k][1]).length})</button>`).join(''));
   drawList();
 
-  $('rings').innerHTML = [...cars].sort((a, b) => (a.oil ?? 1e9) - (b.oil ?? 1e9)).map(c => { const o = c.oil ?? 0, r = Math.max(0, Math.min(1, o / 1e4));
+  setH('rings', [...cars].sort((a, b) => (a.oil ?? 1e9) - (b.oil ?? 1e9)).map(c => { const o = c.oil ?? 0, r = Math.max(0, Math.min(1, o / 1e4));
     const col = o < 500 ? '#ef4b4b' : o < 2000 ? '#f0a030' : '#2ec27e';
     return `<div class="ring" data-p="${c.plate}"><svg width="58" height="58" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="none" stroke="#262c38" stroke-width="3.4"/>
     <circle cx="18" cy="18" r="15" fill="none" stroke="${col}" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="${(r * 94.2).toFixed(1)} 94.2" transform="rotate(-90 18 18)"/>
-    <text x="18" y="21.5" text-anchor="middle" fill="#eef1f6" font-size="10" font-weight="800">${c.oil == null ? '—' : o < 0 ? '!' : Math.round(o / 1000) + 'k'}</text></svg>${c.plate}</div>`; }).join('');
+    <text x="18" y="21.5" text-anchor="middle" fill="#eef1f6" font-size="10" font-weight="800">${c.oil == null ? '—' : o < 0 ? '!' : Math.round(o / 1000) + 'k'}</text></svg>${c.plate}</div>`; }).join(''));
 
   if (!m1) { m1 = mkMap('map'); L1 = L.layerGroup().addTo(m1); }
   drawMarkers('map', m1, L1);
   if (m2) drawMarkers('map2', m2, L2);
-  const open = $('sheet').classList.contains('on') && $('sheet').dataset.p; if (open && !engBusy) openCar(open);
+  const open = $('sheet').classList.contains('on') && $('sheet').dataset.p; if (open && !engBusy) openCar(open, true);
 }
 
 function drawList() { const q = $('q').value.trim();
   const Lst = cars.filter(F[filt][1]).filter(c => !q || c.plate.includes(q) || (c.model || '').includes(q));
-  $('list').innerHTML = Lst.map(c => { const [t, cls] = tagOf(c);
+  setH('list', Lst.map(c => { const [t, cls] = tagOf(c);
     return `<div class="row" data-p="${c.plate}"><span class="dot" style="background:${c.col}"></span><span class="plate">${c.plate}</span>
-    <span class="mid"><b>${c.model} · ${c.color}</b>${c.st}</span><span class="tag ${cls}">${t}</span></div>`; }).join('') || '<div class="empty">لا توجد نتائج</div>'; }
+    <span class="mid"><b>${c.model} · ${c.color}</b>${c.st}</span><span class="tag ${cls}">${t}</span></div>`; }).join('') || '<div class="empty">لا توجد نتائج</div>'); }
 $('q').oninput = drawList;
 $('chips').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; filt = b.dataset.f;
-  document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); drawList(); };
+  document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); $('chips')._h = null; drawList(); };
 
 function dd(v) { return v == null ? '—' : v < 0 ? `<span style="color:var(--bad)">منتهٍ</span>` : `<span style="color:${v <= 30 ? 'var(--warn)' : 'var(--ok)'}">${v} يوم</span>`; }
-function openCar(p) { const c = cars.find(x => x.plate === p); if (!c) return; const [t, cls] = tagOf(c);
-  $('sbox').innerHTML = `<div class="grab"></div>
+function openCar(p, refresh) { const c = cars.find(x => x.plate === p); if (!c) return; const [t, cls] = tagOf(c);
+  const html = `<div class="grab"></div>
   <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span class="plate" style="font-size:24px">${c.plate}</span><span class="mid"><b>${c.model} · ${c.color}</b>${c.st}</span><span class="tag ${cls}">${t}</span></div>
   ${c.renter ? `<div class="kv"><span>المستأجر</span><span class="sec">${c.renter}</span></div><div class="kv"><span>العقد</span><span class="sec">${c.contract || '—'}</span></div>
   <div class="kv"><span>موعد العودة</span><span>${c.expected ? c.expected + (c.ret < 0 ? ` <b style="color:var(--bad)">(متأخرة ${-c.ret} يوم)</b>` : '') : 'مفتوح'}</span></div>` : ''}
@@ -224,6 +229,8 @@ function openCar(p) { const c = cars.find(x => x.plate === p); if (!c) return; c
   ${canEng ? `<div class="eng"><button class="ebtn kill" data-a="kill" ${c.spd > 0 ? 'disabled' : ''}>⛔ فصل المحرك</button><button class="ebtn res" data-a="resume">✅ إعادة التشغيل</button></div>` : ''}
   ${canEng && c.spd > 0 ?'<div class="note">لا يمكن فصل المحرك أثناء حركة السيارة</div>' : ''}
   <div id="pinbox"></div>`;
+  const bx = $('sbox'), top = refresh ? bx.scrollTop : 0;
+  if (!refresh || bx._h !== html) { bx._h = html; bx.innerHTML = html; bx.scrollTop = top; }
   $('sheet').dataset.p = p; $('sheet').classList.add('on'); }
 
 // engine cut / resume: PIN + speed are checked again on Google's server before anything is sent
@@ -251,9 +258,13 @@ document.addEventListener('click', e => { const r = e.target.closest('[data-p]')
 function mkMap(id) { const m = L.map(id, { zoomControl: false, attributionControl: false });
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, className: 'tiles' }).addTo(m);
   m.setView([25.39, 55.45], 11); return m; }
-function drawMarkers(id, m, layer) { layer.clearLayers();
-  const pts = cars.filter(c => c.lat).map(c => { L.marker([c.lat, c.lng], { icon: L.divIcon({ className: '', html: `<div class="mk" style="--c:${c.col}"><span>${c.plate}</span></div>`, iconSize: [14, 14] }) })
-    .on('click', () => openCar(c.plate)).addTo(layer); return [c.lat, c.lng]; });
+function drawMarkers(id, m, layer) { const mk = layer._mk || (layer._mk = {}), seen = {};   // move the existing pins instead of rebuilding them
+  const icon = c => L.divIcon({ className: '', html: `<div class="mk" style="--c:${c.col}"><span>${c.plate}</span></div>`, iconSize: [14, 14] });
+  const pts = cars.filter(c => c.lat).map(c => { seen[c.plate] = 1; let k = mk[c.plate];
+    if (!k) k = mk[c.plate] = L.marker([c.lat, c.lng], { icon: icon(c) }).on('click', () => openCar(c.plate)).addTo(layer);
+    else { k.setLatLng([c.lat, c.lng]); if (k._col !== c.col) k.setIcon(icon(c)); }
+    k._col = c.col; return [c.lat, c.lng]; });
+  Object.keys(mk).forEach(p => { if (!seen[p]) { layer.removeLayer(mk[p]); delete mk[p]; } });
   if (!firstFit[id] && pts.length) { firstFit[id] = true;
     const md = k => pts.map(p => p[k]).sort((a, b) => a - b)[pts.length >> 1], c0 = [md(0), md(1)];
     const near = pts.filter(p => Math.hypot(p[0] - c0[0], p[1] - c0[1]) < 0.25);
@@ -282,16 +293,28 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) load
 const API = "https://script.google.com/macros/s/AKfycbzNNEyi4Y8iUYvxnKi7mitOctNoPBi4EzveAv7hQPMo3FAAwy_K-qXd8XGYKOz5yBogUw/exec";
 const getCode = () => { try { return localStorage.getItem('eagle-code') || ''; } catch (e) { return ''; } };
 function apiPost(o) {
-  return fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ code: getCode() }, o)) }).then(r => r.json())
+  // reading gives up after 25 s, so a lost connection can never leave the app stuck (engine orders are never cut short)
+  const ac = o.api === 'data' ? new AbortController() : null; if (ac) setTimeout(() => ac.abort(), 25000);
+  return fetch(API, { method: 'POST', signal: ac ? ac.signal : undefined, body: JSON.stringify(Object.assign({ code: getCode() }, o)) }).then(r => r.json())
     .then(d => { if (d.auth === false) { showLogin(d.msg); throw new Error(d.msg); } return d; });
 }
-function showLogin(msg) { $('login').classList.add('on'); $('lmsg').textContent = msg && getCode() ? msg : ''; }
+// the last screen is kept on the phone and shown at once; live data replaces it when it arrives. Cleared on sign-out.
+const LAST = 'eagle-last';
+const dropLast = () => { try { localStorage.removeItem(LAST); } catch (e) { } };
+function showLast() {
+  try { const s = JSON.parse(localStorage.getItem(LAST) || 'null');
+    if (!s || !getCode() || Date.now() - s.at > 864e5) return;
+    if (s.d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + s.d.user;
+    render(Object.assign({}, s.d, { cached: true })); } catch (e) { }
+}
+function showLogin(msg) { dropLast(); $('login').classList.add('on'); $('lmsg').textContent = msg && getCode() ? msg : ''; }
 let pwaBusy = false;
 function pwaLoad() {
   if (!getCode()) { showLogin(); return; }
   if (pwaBusy) return; pwaBusy = true;
   apiPost({ api: 'data' }).then(d => { $('login').classList.remove('on');
-      if (d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + d.user; render(d); })
+      if (d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + d.user; render(d);
+      if (!d.error) try { localStorage.setItem(LAST, JSON.stringify({ at: Date.now(), d: d })); } catch (e) { } })
     .catch(e => { if ($('login').classList.contains('on')) return; render({ error: 'تعذّر الاتصال بالإنترنت، ستتم المحاولة مرة أخرى' }); })
     .finally(() => { pwaBusy = false; });
 }
@@ -303,8 +326,14 @@ $('fs').onclick = () => { if (!confirm('تسجيل الخروج من التطب�
 const onMap = e => !!(e.target && e.target.closest && e.target.closest('.leaflet-container'));
 ['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches.length > 1 && !onMap(e) && e.cancelable) e.preventDefault(); }, { passive: false });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
-pwaLoad();
+if ('serviceWorker' in navigator) {
+  const had = !!navigator.serviceWorker.controller; let fresh = false;
+  navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => { }); })).catch(() => { });
+  // a new version is applied quietly while the app is in the background
+  navigator.serviceWorker.addEventListener('controllerchange', () => { fresh = had; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && fresh && !engBusy) location.reload(); });
+}
+showLast(); pwaLoad();
 </script>
 <script>
 // ===== «المالية»: password-protected view of the v5 workbook (active contracts, debts, bad debts, cases, fines)
@@ -326,6 +355,20 @@ const pct = v => typeof v === 'number' ? Math.round(v * 100) + '%' : esc(v);
 let finDay = '';
 const tel = p =>p ? `<a class="btn" href="tel:${esc(String(p).replace(/\s/g, ''))}">📞 اتصال ${esc(p)}</a>` : '';
 
+// redraw around the search box while the user types in it, so the keyboard never drops
+function finPaint(html) {
+  const root = $('fin'), old = $('fq');
+  if (old && document.activeElement === old && old.parentNode === root) {
+    const t = document.createElement('div'); t.innerHTML = html; const nw = t.querySelector('#fq');
+    if (nw && nw.parentNode === t && nw.placeholder === old.placeholder) {
+      [...root.childNodes].forEach(n => { if (n !== old) n.remove(); });
+      while (t.firstChild !== nw) root.insertBefore(t.firstChild, old);
+      nw.remove(); while (t.firstChild) root.appendChild(t.firstChild);
+      return;
+    }
+  }
+  root.innerHTML = html;
+}
 function finLocked(msg) {
   // a real <form>, so the keyboard's «ذهاب / Go» key submits it on every Android keyboard
   $('fin').innerHTML = `<form class="card" id="finform" action="#" autocomplete="off"><h2>المالية <small>محمية برقم سري</small></h2>
@@ -441,10 +484,10 @@ function finDraw() {
     list = LI.map(x => Object.assign({ _k: 'lien', name: x.plate + (x.type ? ' · ' + x.type : '') }, x));
     rows = list.map((x, i) => hit(x) ? line(i, x.name, `${esc(x.bank || '')}${x.bank ? ' · ' : ''}${esc(x.status)}`, String(x.status || '').includes('لم يُفك') ? '⚠️' : '✔', '') : '').join('');
   }
-  $('fin').innerHTML = finHead(titles[finView]) + `<input class="search" id="fq" placeholder="ابحث بالاسم أو رقم العقد أو اللوحة" value="${esc(finQ)}">` + top
-    + `<div class="card">${rows || '<div class="empty">لا توجد بيانات</div>'}</div>`;
+  finPaint(finHead(titles[finView]) + `<input class="search" id="fq" placeholder="ابحث بالاسم أو رقم العقد أو اللوحة" value="${esc(finQ)}">` + top
+    + `<div class="card">${rows || '<div class="empty">لا توجد بيانات</div>'}</div>`);
   $('fback').onclick = () => { finView = 'home'; finDraw(); scrollTo(0, 0); };
-  $('fq').oninput = e => { finQ = e.target.value; const pos = e.target.selectionStart; finDraw(); const n = $('fq'); n.focus(); n.setSelectionRange(pos, pos); };
+  $('fq').oninput = e => { finQ = e.target.value; finDraw(); };
   document.querySelectorAll('[data-ff]').forEach(b => b.onclick = () => { finFilt = b.dataset.ff; finDraw(); });
   if ($('fday')) { $('fday').onchange = e => { finDay = e.target.value; finDraw(); }; $('ftoday').onclick = () => { finDay = ''; finDraw(); }; }
   document.querySelectorAll('#fin .frow').forEach(r => r.onclick = () => finDetail(list[+r.dataset.i]));
@@ -531,11 +574,11 @@ function trsDraw() {
     rows = `<div class="fsec">المستلفون</div>` + ppl.map((x, i) => hit(x) ? line(i, x.name, `سلف ${money(x.given)} · سدّد ${money(x.paid)}`, money(x.bal), x.bal > 0 ? 'red' : 'grn') : '').join('')
       + `<div class="fsec">الحركات</div>` + list.slice(ppl.length).map((x, j) => hit(x) ? line(ppl.length + j, x.name, `${esc(x.date)} · ${esc(x.kind)} · ${esc(x.acc || '')}${warn(x.alert)}`, tAmt(x.kind, x.amount), tCls(x.kind)) : '').join('');
   }
-  $('fin').innerHTML = `<div class="fbar"><button class="back" id="fback">→ رجوع</button><h3>${titles[finView] || 'الخزينة'}</h3></div>`
+  finPaint(`<div class="fbar"><button class="back" id="fback">→ رجوع</button><h3>${titles[finView] || 'الخزينة'}</h3></div>`
     + `<input class="search" id="fq" placeholder="ابحث في الحركات" value="${esc(finQ)}">` + top
-    + `<div class="card">${rows || '<div class="empty">لا توجد بيانات</div>'}</div>`;
+    + `<div class="card">${rows || '<div class="empty">لا توجد بيانات</div>'}</div>`);
   $('fback').onclick = () => { finView = 'trs'; finQ = ''; trsDraw(); scrollTo(0, 0); };
-  $('fq').oninput = e => { finQ = e.target.value; const pos = e.target.selectionStart; trsDraw(); const n = $('fq'); n.focus(); n.setSelectionRange(pos, pos); };
+  $('fq').oninput = e => { finQ = e.target.value; trsDraw(); };
   document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { trsWho = b.dataset.w; trsDraw(); });
   document.querySelectorAll('#fin .frow').forEach(r => r.onclick = () => finDetail(list[+r.dataset.i]));
 }
