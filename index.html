@@ -56,6 +56,8 @@ body.priv .sec{filter:blur(7px);user-select:none}
 .acts{display:flex;gap:8px}.acts .btn{flex:1}
 .cl{display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:var(--gold);border:2px solid #fff;color:#1a1405;font:700 15px Tahoma;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
 .allcars{background:var(--card);border:1px solid var(--gold);color:var(--gold);border-radius:12px;padding:8px 13px;font:700 13px Tahoma}
+#eye{display:flex;align-items:center;justify-content:center;padding:0;background:var(--gold);border-color:var(--gold);color:#1a1405}
+.priv #eye{background:var(--card);border-color:var(--line);color:var(--dim)}
 button:active,.row:active,.frow:active,.ring:active{opacity:.55}  /* instant touch feedback */
 .sheet .box{overscroll-behavior:contain}
 html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -98,7 +100,7 @@ header{padding-top:calc(12px + env(safe-area-inset-top))}
   <h1>النسر لتأجير السيارات<small>تتبع الأسطول GPS</small></h1>
   <div class="fresh" id="fresh"></div>
   <button class="eye" id="fs" aria-label="تسجيل الخروج" style="display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
-  <button class="eye" id="eye" aria-label="إظهار الأرقام">🙈</button>
+  <button class="eye" id="eye" aria-label="إظهار الأرقام"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.585 10.587a2 2 0 0 0 2.829 2.828"/><path d="M16.681 16.673a8.717 8.717 0 0 1-4.681 1.327c-3.6 0-6.6-2-9-6 1.272-2.12 2.712-3.678 4.32-4.674m2.86-1.146a9.055 9.055 0 0 1 1.82-.18c3.6 0 6.6 2 9 6-.666 1.11-1.379 2.067-2.138 2.87"/><path d="M3 3l18 18"/></svg></button>
 </header>
 
 <main>
@@ -145,7 +147,9 @@ const SPEED = 120, $ = id => document.getElementById(id);
 let canEng = true, cars = [], filt = 'all', m1 = null, m2 = null, L1 = null, L2 = null, firstFit = { map: false, map2: false };
 
 // privacy (hidden by default, remembered)
-function setPriv(on) { document.body.classList.toggle('priv', on); $('eye').textContent = on ? '🙈' : '👁';
+const EYE_OFF = '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.585 10.587a2 2 0 0 0 2.829 2.828"/><path d="M16.681 16.673a8.717 8.717 0 0 1-4.681 1.327c-3.6 0-6.6-2-9-6 1.272-2.12 2.712-3.678 4.32-4.674m2.86-1.146a9.055 9.055 0 0 1 1.82-.18c3.6 0 6.6 2 9 6-.666 1.11-1.379 2.067-2.138 2.87"/><path d="M3 3l18 18"/></svg>',
+  EYE_ON = '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0-4 0"/><path d="M21 12c-2.4 4-5.4 6-9 6s-6.6-2-9-6c2.4-4 5.4-6 9-6s6.6 2 9 6"/></svg>';
+function setPriv(on) { document.body.classList.toggle('priv', on); $('eye').innerHTML = on ? EYE_OFF : EYE_ON; $('eye').setAttribute('aria-label', on ? 'إظهار الأرقام' : 'إخفاء الأرقام');
   try { localStorage.setItem('eagle-m-priv', on ? '1' : '0'); } catch (e) { } }
 setPriv((() => { try { return localStorage.getItem('eagle-m-priv') !== '0'; } catch (e) { return true; } })());
 $('eye').onclick = () => setPriv(!document.body.classList.contains('priv'));
