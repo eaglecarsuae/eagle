@@ -34,7 +34,7 @@ main{padding:12px 14px;display:flex;flex-direction:column;gap:12px}
 .rings{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.ring{text-align:center;font-size:12px;color:var(--dim)}.ring svg{display:block;margin:0 auto 3px}
 nav{position:fixed;bottom:0;left:0;right:0;z-index:600;background:rgba(13,15,20,.96);border-top:1px solid var(--line);display:flex;padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
 nav button{flex:1;background:none;border:0;color:var(--dim);font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px;position:relative}
-nav button i{font-style:normal;font-size:21px}nav button.on{color:var(--gold)}
+nav button i{font-style:normal;height:26px}nav svg{width:25px;height:25px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}nav button.on{color:var(--gold)}
 nav .badge{position:absolute;top:-2px;left:calc(50% - 22px);background:var(--bad);color:#fff;border-radius:10px;font-size:10px;padding:0 5px}
 .view{display:none}.view.on{display:flex;flex-direction:column;gap:12px}
 .sheet{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.55);display:none;align-items:flex-end}.sheet.on{display:flex}
@@ -131,11 +131,11 @@ header{padding-top:calc(12px + env(safe-area-inset-top))}
 </main>
 
 <nav>
-  <button class="on" data-v="home"><i>⌂</i>الرئيسية<span class="badge" id="nb"></span></button>
-  <button data-v="cars"><i>🚗</i>السيارات</button>
-  <button data-v="map"><i>📍</i>الخريطة</button>
-  <button data-v="oil"><i>🛢</i>الزيت</button>
-  <button data-v="fin"><i>💼</i>المالية</button>
+  <button class="on" data-v="home"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l-2 0l9 -9l9 9l-2 0"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"/><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"/></svg></i>الرئيسية<span class="badge" id="nb"></span></button>
+  <button data-v="cars"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M15 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M5 17h-2v-6l2 -5h9l4 5h1a2 2 0 0 1 2 2v4h-2m-4 0h-6m-6 -6h15m-6 0v-5"/></svg></i>السيارات</button>
+  <button data-v="map"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0"/></svg></i>الخريطة</button>
+  <button data-v="oil"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.502 19.423c2.602 2.105 6.395 2.105 8.996 0c2.602 -2.105 3.262 -5.708 1.566 -8.546l-4.89 -7.26c-.42 -.625 -1.287 -.803 -1.936 -.397a1.376 1.376 0 0 0 -.41 .397l-4.893 7.26c-1.695 2.838 -1.035 6.441 1.567 8.546"/></svg></i>الزيت</button>
+  <button data-v="fin"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 8v-3a1 1 0 0 0 -1 -1h-10a2 2 0 0 0 0 4h12a1 1 0 0 1 1 1v3m0 4v3a1 1 0 0 1 -1 1h-12a2 2 0 0 1 -2 -2v-12"/><path d="M20 12v4h-4a2 2 0 0 1 0 -4h4"/></svg></i>المالية</button>
 </nav>
 
 <div class="sheet" id="sheet"><div class="box" id="sbox"></div></div>
