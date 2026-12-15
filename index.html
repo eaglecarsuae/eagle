@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0d0f14"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <title>Eagle</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
@@ -51,6 +51,9 @@ body.priv .sec{filter:blur(7px);user-select:none}
 .leaflet-container{background:#1b1f27}.tiles{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5)}
 .mk{background:var(--c);border:2px solid #fff;border-radius:50%;width:14px;height:14px;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
 .mk span{position:absolute;top:-19px;left:50%;transform:translateX(-50%);font:700 11px Tahoma;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap}
+html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body,body *:not(.leaflet-container):not(.leaflet-container *){touch-action:pan-x pan-y}
+input,select,textarea,input.search{font-size:max(16px,1em)}  /* iPhone zooms in on fields smaller than 16px */
 html,body{overscroll-behavior-y:none}  /* no accidental pull-to-refresh; data refreshes itself every 30 s */
 /* tapping a word must not select it (Chrome «Touch to Search» bar); typing fields stay selectable */
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -296,6 +299,10 @@ $('lgo').onclick = () => { const c = $('lcode').value.trim(); if (!c) return;
   try { localStorage.setItem('eagle-code', c); } catch (e) { } $('lmsg').textContent = 'جارٍ الدخول…'; pwaLoad(); };
 $('lcode').onkeydown = e => { if (e.key === 'Enter' || e.keyCode === 13) { e.preventDefault(); $('lgo').click(); } };
 $('fs').onclick = () => { if (!confirm('تسجيل الخروج من التطبيق؟')) return; try { localStorage.removeItem('eagle-code'); } catch (e) { } $('lcode').value = ''; showLogin(); };
+// iPhone ignores user-scalable=no, so block pinch there too, except on the maps
+const onMap = e => !!(e.target && e.target.closest && e.target.closest('.leaflet-container'));
+['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 && !onMap(e) && e.cancelable) e.preventDefault(); }, { passive: false });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 pwaLoad();
 </script>
