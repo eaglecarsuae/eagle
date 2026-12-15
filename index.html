@@ -97,6 +97,22 @@ header{padding-top:calc(12px + env(safe-area-inset-top))}
 .trs-total span{display:block;font-size:13px;color:var(--dim)}.trs-total b{display:block;font-size:30px;color:var(--gold);margin:4px 0}
 .trs-total small,.fsum small{display:block;font-size:10px;color:var(--dim);margin-top:2px}
 .warnbox{background:#3a3112;border:1px solid var(--warn);color:#ffe7a8;border-radius:12px;padding:9px 12px;font-size:13px}
+.ask{display:flex;gap:8px}.ask input{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:14px;padding:12px 14px;font:inherit}
+.ask button{width:48px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--gold);display:flex;align-items:center;justify-content:center;padding:0;flex:none}
+.ask button.rec{background:var(--bad);border-color:var(--bad);color:#fff}
+.ask svg,.rp svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#askout{display:none;white-space:pre-line;line-height:1.7;font-size:15px;margin-top:-4px}
+.rpbtn{background:var(--gold);border:0;color:#1a1405;border-radius:12px;padding:9px 14px;font:700 13px Tahoma}
+#v-map{position:relative}
+.rp{display:none;position:absolute;left:8px;right:8px;bottom:8px;z-index:500;background:rgba(13,15,20,.95);border:1px solid var(--line);border-radius:16px;padding:10px 12px}
+.rp.on{display:block}.rpmode .allcars,.rpmode .rpbtn{display:none}
+.rp .top{display:flex;align-items:center;gap:10px}.rp .top b{font-size:20px;color:var(--gold);font-variant-numeric:tabular-nums}.rp .top span{flex:1;font-size:12px;color:var(--dim)}
+.rp button{background:var(--card);border:1px solid var(--line);color:var(--gold);border-radius:12px;height:40px;min-width:40px;padding:0 10px;display:flex;align-items:center;justify-content:center;font:700 13px Tahoma}
+body .rp input[type=range]{width:100%;height:34px;margin:4px 0 0;accent-color:#d4a84a;touch-action:none!important;direction:ltr}
+.rp .days{display:flex;gap:6px;overflow-x:auto;margin-top:4px}.rp .days button{height:32px;font-weight:400;color:var(--dim);flex:none}.rp .days button.on{background:var(--gold);color:#1a1405}
+.rk{width:30px;flex:none;text-align:center;font-weight:700;font-size:17px;color:var(--gold)}
+#lgm{margin:10px 0}#lgm+.fsum{margin-bottom:10px}
+.bar{height:5px;border-radius:3px;background:var(--line);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}
 </style>
 </head>
 <body class="priv">
@@ -115,6 +131,8 @@ header{padding-top:calc(12px + env(safe-area-inset-top))}
     <div class="kpi"><b class="sec" id="k3">0</b>متاحة</div>
     <div class="kpi"><b class="sec" id="k4">0</b>تتحرك</div>
   </div>
+  <form class="ask" id="ask" action="#" autocomplete="off"><input id="askq" enterkeyhint="go" placeholder="اسأل النسر: أين 62378؟"><button type="button" id="askmic" aria-label="اسأل بالصوت"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M8 21h8M12 17v4"/></svg></button></form>
+  <div class="card" id="askout"></div>
   <div id="map"></div>
   <div class="card" id="pushbox" style="display:none"><h2>🔔 الإشعارات</h2><div class="mid">تنبيه على هاتفك بالسيارات المتأخرة والعائدة اليوم، والترخيص والتأمين والبطارية والزيت.</div><button class="btn" id="pushgo">تفعيل الإشعارات</button><div class="note" id="pushmsg"></div></div>
   <div class="card"><h2>مهام اليوم <small id="tcount"></small></h2><div id="today"></div></div>
@@ -126,7 +144,8 @@ header{padding-top:calc(12px + env(safe-area-inset-top))}
   <div class="card" id="list"></div>
 </section>
 
-<section class="view" id="v-map"><div id="map2"></div></section>
+<section class="view" id="v-map"><div id="map2"></div><div class="rp" id="rp"><div class="top"><button type="button" id="rpplay" aria-label="تشغيل"></button><b id="rpt">00:00</b><span id="rpinfo"></span><button type="button" id="rpx">إغلاق</button></div>
+  <input type="range" id="rps" min="0" max="86399" value="0" aria-label="وقت اليوم"><div class="days" id="rpdays"></div></div></section>
 
 <section class="view" id="v-oil">
   <div class="card"><h2>الزيت المتبقي <small>بالألف كم · من أصل 10,000</small></h2><div class="rings" id="rings"></div></div>
@@ -174,6 +193,9 @@ function ageMin(c, D) {
   const m = /(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+) (AM|PM)/.exec(c.t || ''); if (!m) return 1e9;
   const h = +m[4] % 12 + (m[7] === 'PM' ? 12 : 0); return (Date.now() - new Date(+m[1], m[2] - 1, +m[3], h, +m[5], +m[6])) / 6e4; }
 function tagOf(c) { return c.ret != null && c.ret < 0 ? ['متأخرة', 't-bad'] : c.ret === 0 ? ['ترجع اليوم', 't-warn'] : c.rented ? ['مؤجرة', 't-ok'] : ['متاحة', 't-blue']; }
+const dayTxt = n => n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n <= 10 ? n + ' أيام' : n + ' يوماً';
+// idle counter: days since the last return (Excel), and about how much rent that is at the car's last daily price
+function idleDays(c) { if (c.status !== 'متاحة' || c.contract || !c.free_since) return 0; const n = new Date(); return Math.max(0, -days(c.free_since, new Date(n.getFullYear(), n.getMonth(), n.getDate()))); }
 const F = { all: ['الكل', c => true], rent: ['مؤجرة', c => c.rented], free: ['متاحة', c => !c.rented], move: ['متحركة', c => c.spd > 0], late: ['متأخرة', c => c.ret != null && c.ret < 0] };
 
 // write to the page only when something really changed, so the 30 s refresh never makes the screen jump
@@ -236,7 +258,7 @@ function drawList() { const q = $('q').value.trim();
   const Lst = cars.filter(F[filt][1]).filter(c => !q || c.plate.includes(q) || (c.model || '').includes(q));
   setH('list', Lst.map(c => { const [t, cls] = tagOf(c);
     return `<div class="row" data-p="${c.plate}"><span class="dot" style="background:${c.col}"></span><span class="plate">${c.plate}</span>
-    <span class="mid"><b>${c.model} · ${c.color}</b>${c.st}</span><span class="tag ${cls}">${t}</span></div>`; }).join('') || '<div class="empty">لا توجد نتائج</div>'); }
+    <span class="mid"><b>${c.model} · ${c.color}</b>${c.st}${idleDays(c) ? ` · <span style="color:var(--warn)">بلا عقد منذ ${dayTxt(idleDays(c))}</span>` : ''}</span><span class="tag ${cls}">${t}</span></div>`; }).join('') || '<div class="empty">لا توجد نتائج</div>'); }
 $('q').oninput = drawList;
 $('chips').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; filt = b.dataset.f;
   document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); $('chips')._h = null; drawList(); };
@@ -247,6 +269,7 @@ function openCar(p, refresh) { const c = cars.find(x => x.plate === p); if (!c) 
   <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span class="plate" style="font-size:24px">${c.plate}</span><span class="mid"><b>${c.model} · ${c.color}</b>${c.st}</span><span class="tag ${cls}">${t}</span></div>
   ${c.renter ? `<div class="kv"><span>المستأجر</span><span class="sec">${c.renter}</span></div><div class="kv"><span>العقد</span><span class="sec">${c.contract || '—'}</span></div>
   <div class="kv"><span>موعد العودة</span><span>${c.expected ? c.expected + (c.ret < 0 ? ` <b style="color:var(--bad)">(متأخرة ${-c.ret} يوم)</b>` : '') : 'مفتوح'}</span></div>` : ''}
+  ${c.status === 'متاحة' && c.free_since && !c.contract ? `<div class="kv"><span>بلا عقد منذ</span><span style="color:var(--warn)">${idleDays(c) ? dayTxt(idleDays(c)) : 'اليوم'}</span></div>${idleDays(c) && c.rate ? `<div class="kv"><span>إيجار فائت تقريباً</span><span class="sec" style="color:var(--bad)">${Math.round(idleDays(c) * c.rate).toLocaleString('en')} درهم</span></div>` : ''}` : ''}
   <div class="kv"><span>العداد</span><span>${c.odo == null ? '—' : c.odo.toLocaleString('en') + ' كم'}</span></div>
   <div class="kv"><span>الزيت المتبقي</span><span style="color:${c.oil != null && c.oil < 500 ? 'var(--bad)' : 'inherit'}">${c.oil == null ? '—' : c.oil.toLocaleString('en') + ' كم'}</span></div>
   <div class="kv"><span>الترخيص</span><span>${dd(c.reg)}</span></div><div class="kv"><span>التأمين</span><span>${dd(c.ins)}</span></div>
@@ -470,6 +493,7 @@ function finDraw() {
   const months = (M.rows || []).filter(r => r.m !== 'الإجمالي'), yearTot = (M.rows || []).find(r => r.m === 'الإجمالي') || {};
   const cars = PR.rows || [], started = cars.some(c => (c.months || 0) > 0);
   if (finView.startsWith('trs')) return trsDraw();
+  if (finView === 'league') return leagueDraw();
   if (finView === 'home') {
     $('fin').innerHTML = finHead('') + (openLiens.length ? `<div class="stale" id="flien" style="cursor:pointer">🏦 سيارات سُدّدت أقساطها ولم يُفك رهنها بعد: ${openLiens.map(l => esc(l.plate)).join('، ')}</div>` : '') + `<div class="fin-tiles">
       <button class="ftile wide trs" data-f="trs"><i>🔐</i><b>الخزينة</b><span>${trsData ? 'الإجمالي' : 'محمية برقم سري خاص'}</span>${trsData ? `<em>${money((trsData.summary || {}).total)}</em>` : ''}</button>
@@ -481,6 +505,7 @@ function finDraw() {
       <button class="ftile" data-f="debts"><i>💳</i><b>المديونيات</b><span>${(Db.rows || []).length} من العقود المغلقة عليها أرصدة</span><em>${money(Db.total)}</em></button>
       <button class="ftile" data-f="bad"><i>⚠️</i><b>الديون المتعثرة</b><span>${(B.a || []).length + (B.b || []).length} حالة</span><em>${money(badTot)}</em></button>
       <button class="ftile" data-f="cases"><i>⚖️</i><b>القضايا</b><span>${(C.a || []).length + (C.b || []).length} ملف</span><em>${money(caseRem)}</em><span>المتبقي</span></button>
+      <button class="ftile wide" data-f="league"><i>🏆</i><b>دوري السيارات</b><span>ترتيب السيارات حسب تحصيل الشهر</span></button>
       <button class="ftile wide" data-f="fines"><i>🚦</i><b>المخالفات</b><span>${unpaid.length} غير مدفوعة من ${F.length}</span><em>${money(sum(unpaid, x => x.amount))}</em><span>غير مدفوعة</span></button>
     </div>
     <div class="fupd">آخر تحديث من الإكسل: ${esc(D.generated || '—')}</div>
@@ -710,6 +735,119 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) finHiddenAt = Date.now();
   else if (finPin && finHiddenAt && Date.now() - finHiddenAt > 10 * 60000) { finPin = ''; finData = null; trsPin = ''; trsData = null; finView = 'home'; finLocked(); }
 });
+</script>
+<script>
+// ===== «اسأل النسر»: answers from the data already on the screen; nothing is sent to our server =====
+const PLACES = [['الشارقة', 25.335, 55.40], ['عجمان', 25.40, 55.46], ['أم القيوين', 25.55, 55.55], ['رأس الخيمة', 25.78, 55.95], ['الفجيرة', 25.125, 56.33], ['خورفكان', 25.34, 56.35], ['كلباء', 25.05, 56.35], ['دبا', 25.60, 56.27],
+  ['الذيد', 25.28, 55.88], ['مليحة', 25.13, 55.88], ['المدام', 24.96, 55.79], ['حتا', 24.80, 56.12], ['ديرة في دبي', 25.265, 55.325], ['بر دبي', 25.25, 55.295], ['وسط دبي', 25.195, 55.275], ['مرسى دبي', 25.08, 55.14], ['جبل علي', 25.00, 55.09], ['مردف في دبي', 25.22, 55.42],
+  ['المدينة العالمية في دبي', 25.165, 55.41], ['واحة دبي للسيليكون', 25.12, 55.385], ['أبوظبي', 24.46, 54.37], ['مصفح', 24.35, 54.50], ['مدينة زايد في الظفرة', 23.66, 53.70], ['الرويس', 24.09, 52.73], ['العين', 24.21, 55.75], ['سويحان', 24.47, 55.33]];
+const distKm = (a, b, c, d) => Math.hypot((b - d) * 111.32 * Math.cos((a + c) / 2 * Math.PI / 180), (a - c) * 110.57);
+function placeOf(c) { const n = PLACES.map(p => [p[0], distKm(c.lat, c.lng, p[1], p[2])]).sort((a, b) => a[1] - b[1])[0]; return n[1] < 5 ? 'بالقرب من ' + n[0] : 'على بُعد نحو ' + Math.round(n[1]) + ' كم من ' + n[0]; }
+const normAr = s => String(s).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[؟?!.،,]/g, ' ').replace(/(\d)[\s-]+(?=\d)/g, '$1').trim();
+const leftTxt = v => v == null ? 'غير مسجّل' : v < 0 ? 'منتهٍ' : v === 0 ? 'ينتهي اليوم' : 'باقٍ ' + dayTxt(v);
+function answer(q0) {   // returns { text, plate }
+  const q = normAr(q0), has = (...w) => w.some(x => q.includes(x)), priv = document.body.classList.contains('priv');
+  if (!cars.length) return { text: 'لم تصل البيانات بعد، حاول بعد لحظات.' };
+  const num = (q.match(/\d{3,6}/) || [''])[0];
+  if (num) {
+    let m = cars.filter(c => c.plate === num); if (!m.length) m = cars.filter(c => c.plate.endsWith(num)); if (!m.length) m = cars.filter(c => c.plate.includes(num));
+    if (!m.length) return { text: 'لا توجد سيارة برقم ' + num + '.' };
+    if (m.length > 1) return { text: 'أكثر من سيارة تطابق ' + num + ': ' + m.map(c => c.plate).join('، ') + '.' };
+    const c = m[0]; let t;
+    if (has('زيت')) t = c.oil == null ? 'الزيت غير مسجّل' : c.oil < 0 ? 'تجاوزت موعد الزيت بنحو ' + -c.oil + ' كم' : 'باقٍ على الزيت ' + c.oil.toLocaleString('en') + ' كم';
+    else if (has('ترخيص', 'ملكيه', 'رخصه', 'تجديد')) t = 'الترخيص: ' + leftTxt(c.reg);
+    else if (has('تامين')) t = 'التأمين: ' + leftTxt(c.ins);
+    else if (has('بطاري')) t = 'ضمان البطارية: ' + leftTxt(c.bat);
+    else if (has('مع مين', 'مين', 'مستاجر', 'من ', 'عميل', 'زبون')) t = !c.renter ? 'لا يوجد عليها عقد مفتوح' : priv ? 'مؤجرة. اضغط علامة العين لإظهار اسم المستأجر' : 'المستأجر: ' + c.renter;
+    else if (has('ترجع', 'تعود', 'عوده', 'راجع', 'ارجاع', 'متي', 'امتي')) t = !c.renter ? 'لا يوجد عليها عقد مفتوح' : !c.expected ? 'عقدها مفتوح بلا موعد إرجاع' : c.ret < 0 ? 'متأخرة ' + dayTxt(-c.ret) : c.ret === 0 ? 'تعود اليوم' : 'تعود بتاريخ ' + c.expected;
+    else if (has('عداد', 'كيلو', 'مشيت')) t = c.odo == null ? 'العداد غير مسجّل' : 'العداد ' + c.odo.toLocaleString('en') + ' كم';
+    else t = c.st + '، ' + placeOf(c);
+    return { text: 'السيارة ' + c.plate + ': ' + t + '.', plate: c.plate };
+  }
+  const list = (nm, a) => ({ text: a.length ? nm + ': ' + a.length + '\n' + a.join('، ') + '.' : nm + ': لا يوجد.' }), P = a => a.map(c => c.plate);
+  if (has('متاخر')) return list('السيارات المتأخرة', cars.filter(c => c.ret < 0 && c.ret != null).map(c => c.plate + ' (' + dayTxt(-c.ret) + ')'));
+  if (has('رجع', 'تعود', 'يعود', 'راجع', 'رجوع', 'عائد')) return has('بكره', 'بكرا', 'غدا') ? list('تعود غداً', P(cars.filter(c => c.ret === 1))) : list('تعود اليوم', P(cars.filter(c => c.ret === 0)));
+  if (has('متاح', 'فاضي', 'واقفه بلا', 'بلا عقد', 'بدون عقد')) return list('السيارات المتاحة', cars.filter(c => c.status === 'متاحة').map(c => c.plate + (idleDays(c) ? ' (منذ ' + dayTxt(idleDays(c)) + ')' : '')));
+  if (has('صيانه', 'ورشه')) return list('في الصيانة', P(cars.filter(c => c.status === 'صيانة')));
+  if (has('تتحرك', 'متحرك', 'بتتحرك', 'ماشي', 'شغال')) return list('تتحرك الآن', P(cars.filter(c => c.spd > 0)));
+  if (has('مؤجر', 'ماجر', 'موجر')) return list('السيارات المؤجرة', P(cars.filter(c => c.rented)));
+  if (has('زيت')) return list('تحتاج إلى زيت قريباً', cars.filter(c => c.oil != null && c.oil < 1000).map(c => c.plate));
+  for (const [k, w, nm] of [['reg', 'ترخيص', 'الترخيص'], ['ins', 'تامين', 'التأمين'], ['bat', 'بطاري', 'ضمان البطارية']]) if (has(w)) return list(nm + ' منتهٍ أو ينتهي خلال 30 يوماً', cars.filter(c => c[k] != null && c[k] <= 30).map(c => c.plate + ' (' + leftTxt(c[k]) + ')'));
+  if (has('كم سياره', 'كام', 'عدد', 'اسطول')) return { text: 'الأسطول ' + cars.length + ' سيارة: ' + cars.filter(c => c.rented).length + ' مؤجرة، و' + cars.filter(c => c.status === 'متاحة').length + ' متاحة، و' + cars.filter(c => c.spd > 0).length + ' تتحرك الآن.' };
+  return { text: 'لم أفهم السؤال. جرّب مثلاً:\nأين 62378؟\nمن المتأخر؟\nما السيارات المتاحة؟\nكم باقٍ على زيت 81096؟' };
+}
+function ask(q, speak) { q = q.trim(); if (!q) return; const a = answer(q), o = $('askout');
+  o.style.display = 'block'; o.textContent = a.text; $('askq').value = q;
+  if (speak && 'speechSynthesis' in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(a.text.replace(/\d{5}/g, d => d.split('').join(' ')).replace(/\n/g, '. ')); u.lang = 'ar-SA'; speechSynthesis.speak(u); }
+  if (a.plate) setTimeout(() => openCar(a.plate), speak ? 900 : 0); }
+$('ask').onsubmit = e => { e.preventDefault(); $('askq').blur(); ask($('askq').value); };
+$('askq').oninput = () => { if (!$('askq').value) $('askout').style.display = 'none'; };
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
+const askNote = t => { $('askout').style.display = 'block'; $('askout').textContent = t; };
+if (!SR) $('askmic').style.display = 'none';
+$('askmic').onclick = () => { if (rec) { rec.stop(); return; }
+  const r = rec = new SR(); let heard = false; r.lang = 'ar-EG'; r.interimResults = false; r.maxAlternatives = 3;
+  const end = () => { if (rec === r) rec = null; $('askmic').classList.remove('rec'); };
+  r.onresult = e => { heard = true; const alt = [...e.results[0]].map(x => x.transcript); ask(alt.find(x => /\d{3,}/.test(normAr(x))) || alt[0], true); };
+  r.onerror = e => { heard = true; askNote(/not-allowed|service/.test(e.error) ? 'الميكروفون غير مسموح به. اسمح به من إعدادات الهاتف، أو اكتب السؤال.' : e.error === 'network' ? 'تعذّر الاتصال بخدمة الصوت. اكتب السؤال.' : 'لم أسمع شيئاً، حاول مرة أخرى.'); };
+  r.onend = () => { if (!heard) askNote('لم أسمع شيئاً، حاول مرة أخرى.'); end(); };
+  try { r.start(); $('askmic').classList.add('rec'); askNote('أستمع إليك…'); } catch (e) { end(); askNote('تعذّر تشغيل الميكروفون. اكتب السؤال.'); } };
+
+// ===== «شريط اليوم»: replay of the recorded movement on the big map =====
+const IC_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>', IC_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>';
+const RP = { day: '', cars: {}, last: 0, t: 0, timer: 0, layer: null, mk: {}, tr: {} };
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function unpack(s) { const r = new Response(new Blob([b64(s)]).stream().pipeThrough(new DecompressionStream('gzip'))), o = JSON.parse(await r.text());
+  for (const p in o.cars) { let l = [0, 0, 0]; o.cars[p] = o.cars[p].map(x => l = [l[0] + x[0], l[1] + x[1], l[2] + x[2], x[3]]); } return o; }
+const hhmm = s => String(Math.floor(s / 3600)).padStart(2, '0') + ':' + String(Math.floor(s % 3600 / 60)).padStart(2, '0');
+function posAt(a, t) { if (!a.length || t < a[0][0]) return null; let i = 0, j = a.length - 1; while (i < j) { const m = (i + j + 1) >> 1; if (a[m][0] <= t) i = m; else j = m - 1; }
+  const p = a[i], n = a[i + 1]; if (!n) return { p: [p[1] / 1e5, p[2] / 1e5], go: p[3] > 0, i };
+  const f = (t - p[0]) / (n[0] - p[0] || 1), far = n[1] !== p[1] || n[2] !== p[2]; return { p: [(p[1] + (n[1] - p[1]) * f) / 1e5, (p[2] + (n[2] - p[2]) * f) / 1e5], go: far && (p[3] > 0 || n[3] > 0), i }; }
+function rpDraw() { let go = 0; $('rpt').textContent = hhmm(RP.t); $('rps').value = RP.t;
+  for (const p in RP.cars) { const a = RP.cars[p], s = posAt(a, RP.t); let k = RP.mk[p];
+    if (!s) { if (k) { RP.layer.removeLayer(k); delete RP.mk[p]; } if (RP.tr[p]) RP.tr[p].setLatLngs([]); continue; }
+    if (s.go) go++;
+    if (!k || k._go !== s.go) { if (k) RP.layer.removeLayer(k); k = RP.mk[p] = L.marker(s.p, { zIndexOffset: s.go ? 500 : 0, icon: L.divIcon({ className: '', html: `<div class="mk" style="--c:${s.go ? '#2ec27e' : '#4a9eff'}">${s.go ? `<span>${p}</span>` : ''}</div>`, iconSize: [14, 14] }) }).addTo(RP.layer); k._go = s.go; k.on('click', () => { $('rpinfo').textContent = 'السيارة ' + p; }); }
+    else k.setLatLng(s.p);
+    if (!RP.tr[p]) RP.tr[p] = L.polyline([], { color: '#d4a84a', weight: 3, opacity: .75, interactive: false }).addTo(RP.layer);
+    const pts = []; for (let i = s.i; i >= 0 && a[i][0] > RP.t - 2700; i--) pts.push([a[i][1] / 1e5, a[i][2] / 1e5]); RP.tr[p].setLatLngs(pts.reverse().concat([s.p])); }   // tail: the last 45 minutes
+  $('rpinfo').textContent = 'تتحرك: ' + go; }
+function rpStop() { clearInterval(RP.timer); RP.timer = 0; $('rpplay').innerHTML = IC_PLAY; $('rpplay').setAttribute('aria-label', 'تشغيل'); }
+function rpPlay() { if (!RP.last) return; if (RP.t >= RP.last) RP.t = RP.first; $('rpplay').innerHTML = IC_PAUSE; $('rpplay').setAttribute('aria-label', 'إيقاف');
+  const step = Math.max(15, (RP.last - RP.first) / 450); RP.timer = setInterval(() => { RP.t = Math.min(RP.last, Math.round(RP.t + step)); rpDraw(); if (RP.t >= RP.last) rpStop(); }, 100); }   // a whole day in about 45 s
+function rpClear() { rpStop(); if (RP.layer) RP.layer.clearLayers(); RP.mk = {}; RP.tr = {}; RP.cars = {}; RP.last = 0; }
+async function rpLoad(d) { rpClear(); $('rpinfo').textContent = 'جارٍ التحميل…'; $('rpt').textContent = '--:--';
+  if (typeof DecompressionStream === 'undefined') { $('rpinfo').textContent = 'هذا الهاتف يحتاج إلى تحديث المتصفح لعرض الحركة.'; return; }
+  try { const r = await apiPost({ api: 'tracks', day: d || '' }); if (!$('rp').classList.contains('on')) return;
+    if (!r.ok || !r.data) { $('rpinfo').textContent = r.ok === undefined ? 'الخدمة لم تُفعّل بعد.' : 'لا توجد حركة مسجّلة حتى الآن.'; return; }
+    const o = await unpack(r.data); RP.day = o.day; RP.cars = o.cars; RP.last = o.last; const st = Object.values(o.cars).filter(a => a.length).map(a => a[0][0]); RP.first = st.length ? Math.min(...st) : 0; RP.t = o.last; $('rps').min = RP.first; $('rps').max = RP.last;
+    const nm = x => { const n = Math.round((new Date(todayStr() + 'T00:00:00') - new Date(x + 'T00:00:00')) / 864e5); return n === 0 ? 'اليوم' : n === 1 ? 'أمس' : new Date(x + 'T00:00:00').toLocaleDateString('ar-u-nu-latn', { weekday: 'long', day: 'numeric' }); };
+    $('rpdays').innerHTML = r.days.slice().sort().reverse().map(x => `<button type="button" data-d="${x}" class="${x === o.day ? 'on' : ''}">${nm(x)}</button>`).join('');
+    const b0 = Object.values(o.cars).flat().map(x => [x[1] / 1e5, x[2] / 1e5]), md = k => b0.map(p => p[k]).sort((a, b) => a - b)[b0.length >> 1];   // open on the area where most cars are
+    const b = b0.filter(p => Math.hypot(p[0] - md(0), p[1] - md(1)) < 0.3); if (b.length) m2.fitBounds(b, { paddingTopLeft: [25, 25], paddingBottomRight: [25, 150] }); rpDraw();
+  } catch (e) { $('rpinfo').textContent = 'تعذّر التحميل: ' + e.message; } }
+function rpOpen() { m2.removeLayer(L2); if (!RP.layer) RP.layer = L.layerGroup(); RP.layer.addTo(m2); $('rp').classList.add('on'); $('v-map').classList.add('rpmode'); rpLoad(); }
+function rpClose() { if (!$('rp').classList.contains('on')) return; rpClear(); m2.removeLayer(RP.layer); L2.addTo(m2); $('rp').classList.remove('on'); $('v-map').classList.remove('rpmode'); }
+$('rpplay').innerHTML = IC_PLAY; $('rpplay').onclick = () => RP.timer ? rpStop() : rpPlay(); $('rpx').onclick = rpClose;
+$('rps').oninput = e => { rpStop(); if (RP.last) { RP.t = +e.target.value; rpDraw(); } };
+$('rpdays').onclick = e => { const b = e.target.closest('[data-d]'); if (b && b.dataset.d !== RP.day) rpLoad(b.dataset.d); };
+document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v !== 'map') rpClose();
+  else if (m2 && !m2._rp) { m2._rp = true; const c = L.control({ position: 'bottomleft' }); c.onAdd = () => { const x = L.DomUtil.create('button', 'rpbtn'); x.type = 'button'; x.textContent = 'شريط اليوم'; L.DomEvent.disableClickPropagation(x); x.onclick = rpOpen; return x; }; c.addTo(m2); } });
+L.DomEvent.disableClickPropagation($('rp'));
+
+// ===== «دوري السيارات» (inside «المالية», so it needs its PIN): net money collected per car in a month =====
+let lgMon = '';
+function leagueDraw() { const D = finData, P = (D.payments || []).filter(p => p.plate && p.date), tm = todayStr().slice(0, 7), months = [...new Set(P.map(p => String(p.date).slice(0, 7)).filter(m => /^\d{4}-\d\d$/.test(m) && m <= tm).concat(tm))].sort().reverse().slice(0, 12);
+  if (!months.includes(lgMon)) lgMon = tm;
+  const net = {}; P.filter(p => String(p.date).startsWith(lgMon)).forEach(p => net[p.plate] = (net[p.plate] || 0) + (p.kind === 'صرف' ? -1 : 1) * (p.amount || 0));
+  const R = cars.map(c => ({ c, n: net[c.plate] || 0 })).sort((a, b) => b.n - a.n), mx = Math.max(1, ...R.map(r => r.n)), out = Object.keys(net).filter(p => !cars.some(c => c.plate === p)), tot = R.reduce((s, r) => s + r.n, 0), medal = ['🥇', '🥈', '🥉'];
+  const nm = m => new Date(m + '-01T00:00:00').toLocaleDateString('ar-u-nu-latn', { month: 'long', year: 'numeric' });
+  $('fin').innerHTML = finHead('دوري السيارات') + `<div class="chips" id="lgm">${months.map(m => `<button class="chip${m === lgMon ? ' on' : ''}" data-m="${m}">${nm(m)}</button>`).join('')}</div>
+    <div class="fsum"><div><b>${money(tot)}</b>صافي التحصيل</div><div><b>${R.filter(r => r.n > 0).length}</b>سيارات حصّلت</div><div><b>${R.filter(r => r.n <= 0).length}</b>بلا تحصيل</div></div>
+    <div class="card">${R.map((r, i) => { const d = idleDays(r.c); return `<div class="frow"><span class="rk">${r.n > 0 && medal[i] || i + 1}</span><div class="mid"><b>${esc(r.c.plate)} · ${esc(r.c.model)}</b>${r.c.status === 'متاحة' ? `<span style="color:var(--warn)">بلا عقد ${d ? 'منذ ' + dayTxt(d) : 'منذ اليوم'}</span>` : esc(r.c.status)}<div class="bar"><i style="width:${Math.max(0, r.n / mx * 100).toFixed(0)}%"></i></div></div><div class="amt ${r.n > 0 ? 'grn' : r.n < 0 ? 'red' : ''}">${money(r.n)}</div></div>`; }).join('')}</div>
+    <div class="fupd">الترتيب حسب المبالغ المحصّلة في الشهر بعد خصم المرتجع، وليس حسب صافي الربح.${out.length ? ' حُصّل أيضاً ' + money(out.reduce((s, p) => s + net[p], 0)) + ' من سيارات خارج القائمة الحالية.' : ''}</div>`;
+  $('fback').onclick = () => { finView = 'home'; finDraw(); scrollTo(0, 0); };
+  $('lgm').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { const x = $('lgm').scrollLeft; lgMon = b.dataset.m; leagueDraw(); $('lgm').scrollLeft = x; } }; }
 </script>
 </body>
 </html>
