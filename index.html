@@ -51,6 +51,11 @@ body.priv .sec{filter:blur(7px);user-select:none}
 .leaflet-container{background:#1b1f27}.tiles{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5)}
 .mk{background:var(--c);border:2px solid #fff;border-radius:50%;width:14px;height:14px;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
 .mk span{position:absolute;top:-19px;left:50%;transform:translateX(-50%);font:700 11px Tahoma;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap}
+#map,#map2{isolation:isolate}
+.tags{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;max-width:62%}.tag.wa{background:#25d366;color:#06240f;text-decoration:none;padding:5px 12px}
+.acts{display:flex;gap:8px}.acts .btn{flex:1}
+.cl{display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:var(--gold);border:2px solid #fff;color:#1a1405;font:700 15px Tahoma;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
+.allcars{background:var(--card);border:1px solid var(--gold);color:var(--gold);border-radius:12px;padding:8px 13px;font:700 13px Tahoma}
 button:active,.row:active,.frow:active,.ring:active{opacity:.55}  /* instant touch feedback */
 .sheet .box{overscroll-behavior:contain}
 html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -105,6 +110,7 @@ header{padding-top:calc(12px + env(safe-area-inset-top))}
     <div class="kpi"><b class="sec" id="k4">0</b>تتحرك</div>
   </div>
   <div id="map"></div>
+  <div class="card" id="pushbox" style="display:none"><h2>🔔 الإشعارات</h2><div class="mid">تنبيه على هاتفك بالسيارات المتأخرة والعائدة اليوم، والترخيص والتأمين والبطارية والزيت.</div><button class="btn" id="pushgo">تفعيل الإشعارات</button><div class="note" id="pushmsg"></div></div>
   <div class="card"><h2>مهام اليوم <small id="tcount"></small></h2><div id="today"></div></div>
 </section>
 
@@ -165,6 +171,16 @@ const F = { all: ['الكل', c => true], rent: ['مؤجرة', c => c.rented], f
 // write to the page only when something really changed, so the 30 s refresh never makes the screen jump
 function setH(id, h) { const e = $(id); if (e._h !== h) { e._h = h; e.innerHTML = h; } }
 
+// UAE mobile → international form for WhatsApp (05x…, 5x…, 9715x…)
+const waNum = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('0')) d = d.slice(1); if (/^5\d{8}$/.test(d)) d = '971' + d; return /^9715\d{8}$/.test(d) ? d : ''; };
+// opens the chat with a ready message; the person presses send
+function carWa(c) { const n = waNum(c.phone); if (!n || !c.renter) return '';
+  const body = c.ret != null && c.ret < 0 ? `نودّ تذكيركم بأن موعد إرجاع السيارة رقم ${c.plate} كان بتاريخ ${c.expected}.\nنرجو إرجاع السيارة أو التواصل معنا لتمديد العقد.`
+    : c.ret === 0 ? `نودّ تذكيركم بأن موعد إرجاع السيارة رقم ${c.plate} هو اليوم.\nنرجو إرجاعها في الموعد أو التواصل معنا لتمديد العقد.`
+    : `نتواصل معكم بخصوص السيارة رقم ${c.plate}.`;
+  return `https://wa.me/${n}?text=` + encodeURIComponent(`السلام عليكم ${c.renter}،\n${body}\nالنسر لتأجير السيارات`); }
+
 function render(D) {
   if (D.error) { $('fresh').textContent = 'غير متصل'; $('err').textContent = D.error; $('err').style.display = 'block'; return; }
   $('err').style.display = 'none'; canEng = D.can_engine !== false;
@@ -183,12 +199,14 @@ function render(D) {
   cars.forEach(c => { if (c.ret != null && c.ret < 0) T.push([1, c, 'متأخرة ' + (-c.ret) + ' يوم', 't-bad']); });
   cars.forEach(c => { if (c.ret === 0) T.push([2, c, 'تعود اليوم', 't-warn']); });
   cars.forEach(c => [['reg', 'الترخيص'], ['ins', 'التأمين'], ['bat', 'البطارية']].forEach(([k, nm]) => {
-    const v = c[k]; if (v != null && v <= 7) T.push([3, c, nm + (v < 0 ? ' منتهٍ' : ' باقي ' + v + ' يوم'), v < 0 ? 't-bad' : 't-warn']); }));
+    const v = c[k]; if (v != null && v <= 7) T.push([3, c, nm + (v < 0 ? (k === 'bat' ? ' منتهية' : ' منتهٍ') : v === 0 ? (k === 'bat' ? ' تنتهي اليوم' : ' ينتهي اليوم') : ' باقي ' + v + ' يوم'), v < 0 ? 't-bad' : 't-warn']); }));
   cars.forEach(c => { if (c.oil != null && c.oil < 500) T.push([4, c, 'الزيت ' + (c.oil < 0 ? 'متأخر' : 'باقي ' + c.oil + ' كم'), 't-warn']); });
   T.sort((a, b) => a[0] - b[0]);
-  $('tcount').textContent = T.length + ' مهمة'; $('nb').textContent = T.length || ''; $('nb').style.display = T.length ? '' : 'none';
-  setH('today', T.length ? T.map(([, c, txt, cls]) =>
-    `<div class="row" data-p="${c.plate}"><span class="plate">${c.plate}</span><span class="mid">${c.model}</span><span class="tag ${cls}">${txt}</span></div>`).join('')
+  // one line per car, with all its alerts; the most urgent car first
+  const G = []; T.forEach(t => { const g = G.find(x => x.c === t[1]); if (g) g.tags.push(t); else G.push({ c: t[1], tags: [t] }); });
+  $('tcount').textContent = 'عدد السيارات: ' + G.length; $('nb').textContent = G.length || ''; $('nb').style.display = G.length ? '' : 'none';
+  setH('today', G.length ? G.map(({ c, tags }) => { const w = c.ret != null && c.ret <= 0 ? carWa(c) : '';
+    return `<div class="row" data-p="${c.plate}"><span class="plate">${c.plate}</span><span class="mid">${c.model}</span><span class="tags">${tags.map(([, , txt, cls]) => `<span class="tag ${cls}">${txt}</span>`).join('')}${w ? `<a class="tag wa" href="${w}" target="_blank" rel="noopener">واتساب</a>` : ''}</span></div>`; }).join('')
     : '<div class="empty">لا توجد مهام اليوم</div>');
 
   setH('chips', Object.entries(F).map(([k, [nm]]) => `<button class="chip${k === filt ? ' on' : ''}" data-f="${k}">${nm} (${cars.filter(F[k][1]).length})</button>`).join(''));
@@ -225,6 +243,7 @@ function openCar(p, refresh) { const c = cars.find(x => x.plate === p); if (!c) 
   <div class="kv"><span>الزيت المتبقي</span><span style="color:${c.oil != null && c.oil < 500 ? 'var(--bad)' : 'inherit'}">${c.oil == null ? '—' : c.oil.toLocaleString('en') + ' كم'}</span></div>
   <div class="kv"><span>الترخيص</span><span>${dd(c.reg)}</span></div><div class="kv"><span>التأمين</span><span>${dd(c.ins)}</span></div>
   <div class="kv"><span>البطارية</span><span>${dd(c.bat)}</span></div><div class="kv"><span>آخر إشارة</span><span>${c.t}</span></div>
+  ${c.phone ? `<div class="acts">${carWa(c) ? `<a class="btn" style="background:#25d366;color:#06240f" href="${carWa(c)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}<a class="btn" style="background:#222834;color:var(--txt)" href="tel:${waNum(c.phone) ? '+' + waNum(c.phone) : String(c.phone).replace(/[^\d+]/g, '')}">📞 اتصال</a></div>` : ''}
   <a class="btn" href="https://maps.google.com/?q=${c.lat},${c.lng}" target="_blank" rel="noopener">📍 عرض الموقع على خرائط Google</a>
   ${canEng ? `<div class="eng"><button class="ebtn kill" data-a="kill" ${c.spd > 0 ? 'disabled' : ''}>⛔ فصل المحرك</button><button class="ebtn res" data-a="resume">✅ إعادة التشغيل</button></div>` : ''}
   ${canEng && c.spd > 0 ?'<div class="note">لا يمكن فصل المحرك أثناء حركة السيارة</div>' : ''}
@@ -253,17 +272,36 @@ $('sbox').addEventListener('click', e => {
   };
 });
 $('sheet').onclick = e => { if (e.target === $('sheet') || e.target.classList.contains('grab')) { $('sheet').classList.remove('on'); $('sheet').dataset.p = ''; } };
-document.addEventListener('click', e => { const r = e.target.closest('[data-p]'); if (r && !r.closest('.sheet') && r.id !== 'sheet') openCar(r.dataset.p); });
+$('sbox').addEventListener('click', e => { const r = e.target.closest('[data-open]'); if (r) openCar(r.dataset.open); });
+document.addEventListener('click', e => { if (e.target.closest('a')) return; const r = e.target.closest('[data-p]'); if (r && !r.closest('.sheet') && r.id !== 'sheet') openCar(r.dataset.p); });
 
 function mkMap(id) { const m = L.map(id, { zoomControl: false, attributionControl: false });
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, className: 'tiles' }).addTo(m);
-  m.setView([25.39, 55.45], 11); return m; }
+  m.setView([25.39, 55.45], 11);
+  const all = L.control({ position: 'bottomright' });
+  all.onAdd = () => { const b = L.DomUtil.create('button', 'allcars'); b.type = 'button'; b.textContent = 'كل السيارات'; L.DomEvent.disableClickPropagation(b);
+    b.onclick = () => { const p = cars.filter(c => c.lat).map(c => [c.lat, c.lng]); if (p.length) m.fitBounds(p, { padding: [35, 35], maxZoom: 16 }); }; return b; };
+  all.addTo(m);
+  m.on('zoomend', () => { const l = id === 'map' ? L1 : L2; if (l) drawMarkers(id, m, l); });
+  return m; }
+// cars whose plates would cover each other at this zoom become one circle with their count
+function groupCars(m) { const z = m.getZoom(), G = [];
+  cars.filter(c => c.lat).forEach(c => { const p = m.project([c.lat, c.lng], z), g = G.find(x => Math.abs(x.p.x - p.x) < 40 && Math.abs(x.p.y - p.y) < 26); if (g) g.list.push(c); else G.push({ p: p, list: [c] }); });
+  return G; }
+function openGroup(m, plates) { const L0 = cars.filter(c => plates.includes(c.plate)), b = L.latLngBounds(L0.map(c => [c.lat, c.lng]));
+  if (m.getZoom() < 17 && b.getNorthEast().distanceTo(b.getSouthWest()) > 40) { m.setView(b.getCenter(), Math.min(18, Math.max(m.getZoom() + 1, m.getBoundsZoom(b, false, [45, 45])))); return; }
+  const bx = $('sbox'); bx._h = null; bx.scrollTop = 0;   // parked side by side: choose from a list
+  bx.innerHTML = '<div class="grab"></div><h2 style="font-size:17px;margin-bottom:6px">سيارات في المكان نفسه</h2>' + L0.map(c => `<div class="row" data-open="${c.plate}"><span class="dot" style="background:${c.col}"></span><span class="plate">${c.plate}</span><span class="mid"><b>${c.model}</b>${c.st}</span></div>`).join('');
+  $('sheet').dataset.p = ''; $('sheet').classList.add('on'); }
 function drawMarkers(id, m, layer) { const mk = layer._mk || (layer._mk = {}), seen = {};   // move the existing pins instead of rebuilding them
   const icon = c => L.divIcon({ className: '', html: `<div class="mk" style="--c:${c.col}"><span>${c.plate}</span></div>`, iconSize: [14, 14] });
-  const pts = cars.filter(c => c.lat).map(c => { seen[c.plate] = 1; let k = mk[c.plate];
-    if (!k) k = mk[c.plate] = L.marker([c.lat, c.lng], { icon: icon(c) }).on('click', () => openCar(c.plate)).addTo(layer);
-    else { k.setLatLng([c.lat, c.lng]); if (k._col !== c.col) k.setIcon(icon(c)); }
-    k._col = c.col; return [c.lat, c.lng]; });
+  const pts = cars.filter(c => c.lat).map(c => [c.lat, c.lng]);
+  groupCars(m).forEach(({ list }) => { const one = list.length === 1, c = list[0], key = list.map(x => x.plate).join('-'); seen[key] = 1; let k = mk[key];
+    const pos = [list.reduce((s, x) => s + x.lat, 0) / list.length, list.reduce((s, x) => s + x.lng, 0) / list.length];
+    if (!k) k = mk[key] = L.marker(pos, { icon: one ? icon(c) : L.divIcon({ className: '', html: `<div class="cl">${list.length}</div>`, iconSize: [34, 34] }) })
+      .on('click', () => one ? openCar(c.plate) : openGroup(m, list.map(x => x.plate))).addTo(layer);
+    else { k.setLatLng(pos); if (one && k._col !== c.col) k.setIcon(icon(c)); }
+    k._col = c.col; });
   Object.keys(mk).forEach(p => { if (!seen[p]) { layer.removeLayer(mk[p]); delete mk[p]; } });
   if (!firstFit[id] && pts.length) { firstFit[id] = true;
     const md = k => pts.map(p => p[k]).sort((a, b) => a - b)[pts.length >> 1], c0 = [md(0), md(1)];
@@ -313,7 +351,7 @@ function pwaLoad() {
   if (!getCode()) { showLogin(); return; }
   if (pwaBusy) return; pwaBusy = true;
   apiPost({ api: 'data' }).then(d => { $('login').classList.remove('on');
-      if (d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + d.user; render(d);
+      if (d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + d.user; render(d); pushCard(d);
       if (!d.error) try { localStorage.setItem(LAST, JSON.stringify({ at: Date.now(), d: d })); } catch (e) { } })
     .catch(e => { if ($('login').classList.contains('on')) return; render({ error: 'تعذّر الاتصال بالإنترنت، ستتم المحاولة مرة أخرى' }); })
     .finally(() => { pwaBusy = false; });
@@ -321,7 +359,7 @@ function pwaLoad() {
 $('lgo').onclick = () => { const c = $('lcode').value.trim(); if (!c) return;
   try { localStorage.setItem('eagle-code', c); } catch (e) { } $('lmsg').textContent = 'جارٍ الدخول…'; pwaLoad(); };
 $('lcode').onkeydown = e => { if (e.key === 'Enter' || e.keyCode === 13) { e.preventDefault(); $('lgo').click(); } };
-$('fs').onclick = () => { if (!confirm('تسجيل الخروج من التطبيق؟')) return; try { localStorage.removeItem('eagle-code'); } catch (e) { } $('lcode').value = ''; showLogin(); };
+$('fs').onclick = () => { if (!confirm('تسجيل الخروج من التطبيق؟')) return; pushStop(); try { localStorage.removeItem('eagle-code'); } catch (e) { } $('lcode').value = ''; showLogin(); };
 // iPhone ignores user-scalable=no, so block pinch there too, except on the maps
 const onMap = e => !!(e.target && e.target.closest && e.target.closest('.leaflet-container'));
 ['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
@@ -332,6 +370,28 @@ if ('serviceWorker' in navigator) {
   // a new version is applied quietly while the app is in the background
   navigator.serviceWorker.addEventListener('controllerchange', () => { fresh = had; });
   document.addEventListener('visibilitychange', () => { if (document.hidden && fresh && !engBusy) location.reload(); });
+}
+// ----- phone notifications -----
+const PUSH_PUB = 'BIskwS7Zgbw1WFBC3L4E7j2caQk8e9kpNf8xGU1sJY9wSftjHY5Tc_9dFVHEVf-0-4hFuwj_p6NbrA4q-JG_gPA', canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushReg = () => navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready);
+const pushOn = v => { try { if (v === undefined) return localStorage.getItem('eagle-push') || ''; if (v) localStorage.setItem('eagle-push', v); else localStorage.removeItem('eagle-push'); } catch (e) { } return ''; };
+function pushSave(s) { return apiPost({ api: 'push_sub', sub: s.toJSON() }).then(r => { if (r.ok !== true) throw new Error(r.msg || 'تعذّر الحفظ'); pushOn(String(Date.now())); }); }
+let pushChecked = false;
+function pushCard(d) {   // the server says when it is ready (d.push)
+  if (!canPush || !d.push) return;
+  $('pushbox').style.display = pushOn() && Notification.permission === 'granted' ? 'none' : '';
+  if (pushOn() && !pushChecked && Notification.permission === 'granted') { pushChecked = true;   // keep the address fresh: the phone may change it
+    pushReg().then(r => r.pushManager.getSubscription()).then(s => { if (!s) { pushOn(''); $('pushbox').style.display = ''; } else if (Date.now() - pushOn() > 3 * 864e5) return pushSave(s); }).catch(() => { }); }
+}
+$('pushgo').onclick = () => { const say = (t, bad) => { $('pushmsg').textContent = t; $('pushmsg').className = 'note' + (bad ? ' bad' : ''); };
+  Notification.requestPermission().then(p => { if (p !== 'granted') { say('الإشعارات محظورة. اسمح بها من إعدادات الهاتف لهذا التطبيق ثم أعد المحاولة.', 1); return; }
+    say('جارٍ التفعيل…'); const raw = atob(PUSH_PUB.replace(/-/g, '+').replace(/_/g, '/')), key = Uint8Array.from(raw, c => c.charCodeAt(0));
+    return pushReg().then(r => r.pushManager.getSubscription().then(s => s || r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })).then(s => pushSave(s))
+      .then(() => { $('pushbox').style.display = 'none'; return r.showNotification('النسر لتأجير السيارات', { body: 'تم تفعيل الإشعارات على هذا الهاتف', icon: 'icon-192.png', dir: 'rtl', lang: 'ar' }); })); })
+    .catch(e => say('تعذّر التفعيل: ' + e.message, 1)); };
+function pushStop() {   // on sign-out this phone stops receiving alerts
+  if (!canPush || !pushOn()) return Promise.resolve(); pushOn(''); const code = getCode();
+  return navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => s && Promise.all([apiPost({ api: 'push_unsub', code: code, endpoint: s.endpoint }).catch(() => { }), s.unsubscribe()])).catch(() => { });
 }
 showLast(); pwaLoad();
 </script>
@@ -344,9 +404,6 @@ const sum = (a, f) => a.reduce((s, x) => s + (typeof f(x) === 'number' ? f(x) : 
 const amtCls = n => typeof n === 'number' ? (n > 0 ? 'red' : n < 0 ? 'grn' : '') : '';
 const ageOf = g => { const t = Date.parse(String(g || '').replace(' ', 'T')); return isNaN(t) ? null : Math.round((Date.now() - t) / 60000); };
 const kv = (k, v) => v == null || v === '' ? '' : `<div class="kv"><span>${k}</span><span>${v}</span></div>`;
-// UAE mobile → international form for WhatsApp (05x…, 5x…, 9715x…)
-const waNum = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2);
-  if (d.startsWith('0')) d = d.slice(1); if (/^5\d{8}$/.test(d)) d = '971' + d; return /^9715\d{8}$/.test(d) ? d : ''; };
 const wa = (x, amt) => { const n = waNum(x.phone); if (!n || !(typeof amt === 'number' && amt > 0)) return '';
   const msg = `السلام عليكم ${x.name || ''}،\nنودّ تذكيركم بأن المبلغ المستحق عليكم${x.no ? ' (عقد رقم ' + x.no + ')' : ''} لدى النسر لتأجير السيارات هو ${Math.round(amt).toLocaleString('en')} درهم.\nنرجو التكرّم بالسداد في أقرب وقت.\nوشكراً لكم.`;
   return `<a class="btn" style="background:#25d366;color:#06240f" href="https://wa.me/${n}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">💬 تذكير عبر واتساب</a>`; };
