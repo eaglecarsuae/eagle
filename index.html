@@ -51,6 +51,9 @@ nav .badge{position:absolute;top:-2px;left:calc(50% - 22px);background:var(--bad
 .pin{margin-top:12px;background:#11151c;border:1px solid var(--line);border-radius:14px;padding:12px}.pin input{width:100%;margin-top:8px;background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:12px;font-size:18px;text-align:center;letter-spacing:6px}
 .note{font-size:13px;color:var(--dim);margin-top:8px;text-align:center}.note.bad{color:var(--bad)}.note.okm{color:var(--ok)}
 body.priv .sec{filter:blur(7px);user-select:none}
+.oilsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.oilsum .kpi.l b{color:var(--bad)}.oilsum .kpi.n b{color:var(--warn)}.oilsum .kpi.k b{color:var(--ok)}.oilsum .kpi.z b{color:var(--dim)}
+.oilr{flex-wrap:wrap}.oilr .left{font-weight:700;font-size:15px;white-space:nowrap}.oilr .km{flex-basis:100%;display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
+.oilr .bar{flex-basis:100%;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.oilr .bar i{display:block;height:100%;border-radius:3px}.oilr .do{flex-basis:100%;display:flex;gap:8px;align-items:center;justify-content:space-between}
 .empty{color:var(--dim);font-size:13px;text-align:center;padding:10px}
 .leaflet-container{background:#1b1f27}.leaflet-tile-pane{filter:brightness(.85)}.leaflet-container .leaflet-control-attribution{background:none;color:rgba(255,255,255,.6);font-size:8px;text-shadow:0 0 3px #000;direction:ltr}
 .mk{background:var(--c);border:2px solid #fff;border-radius:50%;width:14px;height:14px;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
@@ -151,6 +154,8 @@ body .rp input[type=range]{width:100%;height:34px;margin:4px 0 0;accent-color:#d
   <input type="range" id="rps" min="0" max="86399" value="0" aria-label="وقت اليوم"><div class="days" id="rpdays"></div></div></section>
 
 <section class="view" id="v-oil">
+  <div class="oilsum" id="oilsum"></div>
+  <div class="card"><h2>الأقرب إلى تغيير الزيت</h2><div id="oilnext"></div></div>
   <div class="card"><h2>الزيت المتبقي <small>بالألف كم · من أصل 10,000</small></h2><div class="rings" id="rings"></div></div>
 </section>
 <section class="view" id="v-fin"><div id="fin"></div></section>
@@ -214,6 +219,20 @@ function carWa(c) { const n = waNum(c.phone); if (!n || !c.renter) return '';
     : `نتواصل معكم بخصوص السيارة رقم ${c.plate}.`;
   return `https://wa.me/${n}?text=` + encodeURIComponent(`السلام عليكم ${c.renter}،\n${body}\nالنسر لتأجير السيارات`); }
 
+// ===== oil page: how many are due, and the five nearest. Kilometres only =====
+const OIL_NEAR = 1000, OIL_FREE = 2000, OFFICE = [25.38833, 55.44769];   // an idle car is worth changing earlier, before it is rented out
+const atOffice = c => c.lat && Math.hypot((c.lat - OFFICE[0]) * 110.6, (c.lng - OFFICE[1]) * 100.6) < .35;
+function oilWa(c) { const n = waNum(c.phone); if (!n || !c.renter) return '';
+  return `https://wa.me/${n}?text=` + encodeURIComponent(`السلام عليكم ${c.renter}،\nاقترب موعد تغيير زيت السيارة رقم ${c.plate}.\nنرجو التواصل معنا لتحديد وقت مناسب لإحضارها إلى المكتب.\nالنسر لتأجير السيارات`); }
+function drawOil() {
+  const L = cars.filter(c => c.oil != null).sort((a, b) => a.oil - b.oil), late = L.filter(c => c.oil < 0).length, near = L.filter(c => c.oil >= 0 && c.oil < OIL_NEAR).length;
+  setH('oilsum', [['l', late, 'تجاوزت الموعد'], ['n', near, 'اقترب موعدها'], ['k', L.length - late - near, 'سليمة']].map(([k, v, t]) => `<div class="kpi ${v ? k : 'z'}"><b>${v}</b>${t}</div>`).join(''));
+  setH('oilnext', L.slice(0, Math.max(5, late + near)).map(c => { const col = c.oil < 500 ? 'var(--bad)' : c.oil < 2000 ? 'var(--warn)' : 'var(--ok)', km = v => v.toLocaleString('en');
+    const free = c.status === 'متاحة', where = free ? (atOffice(c) ? 'متاحة في المكتب' : 'متاحة خارج المكتب') : c.rented ? 'مع المستأجر' : c.status, w = c.rented && c.oil < OIL_NEAR ? oilWa(c) : '';
+    const act = free && c.oil < OIL_FREE ? '<span class="tag t-warn">يُفضَّل تغييره الآن قبل تأجيرها</span>' : w ? `<span></span><a class="tag wa" href="${w}" target="_blank" rel="noopener">واتساب للمستأجر</a>` : '';
+    return `<div class="row oilr" data-p="${c.plate}"><span class="plate">${c.plate}</span><span class="mid"><b>${c.model}</b>${where}</span><span class="left" style="color:${col}">${c.oil < 0 ? 'متأخر ' + km(-c.oil) : 'باقٍ ' + km(c.oil)} كم</span>
+      <span class="bar"><i style="width:${Math.max(2, Math.min(100, 100 - c.oil / 100))}%;background:${col}"></i></span>${c.next_oil_km ? `<span class="km"><span>آخر تغيير: ${km(c.next_oil_km - 1e4)}</span><span>القادم: ${km(c.next_oil_km)}</span></span>` : ''}${act ? `<span class="do">${act}</span>` : ''}</div>`; }).join('') || '<div class="empty">لا توجد بيانات للزيت</div>'); }
+
 function render(D) {
   if (D.error) { $('fresh').textContent = 'غير متصل'; $('err').textContent = D.error; $('err').style.display = 'block'; return; }
   $('err').style.display = 'none'; canEng = D.can_engine !== false;
@@ -250,6 +269,8 @@ function render(D) {
     return `<div class="ring" data-p="${c.plate}"><svg width="58" height="58" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="none" stroke="#262c38" stroke-width="3.4"/>
     <circle cx="18" cy="18" r="15" fill="none" stroke="${col}" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="${(r * 94.2).toFixed(1)} 94.2" transform="rotate(-90 18 18)"/>
     <text x="18" y="21.5" text-anchor="middle" fill="#eef1f6" font-size="10" font-weight="800">${c.oil == null ? '—' : o < 0 ? '!' : Math.round(o / 1000) + 'k'}</text></svg>${c.plate}</div>`; }).join(''));
+
+  drawOil();
 
   if (!m1) { m1 = mkMap('map'); L1 = L.layerGroup().addTo(m1); }
   drawMarkers('map', m1, L1);
