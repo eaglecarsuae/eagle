@@ -52,9 +52,9 @@ nav .badge{position:absolute;top:-2px;left:calc(50% - 22px);background:var(--bad
 .note{font-size:13px;color:var(--dim);margin-top:8px;text-align:center}.note.bad{color:var(--bad)}.note.okm{color:var(--ok)}
 body.priv .sec{filter:blur(7px);user-select:none}
 .empty{color:var(--dim);font-size:13px;text-align:center;padding:10px}
-.leaflet-container{background:#1b1f27}.tiles{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5)}
+.leaflet-container{background:#1b1f27}.leaflet-tile-pane{filter:brightness(.85)}.leaflet-container .leaflet-control-attribution{background:none;color:rgba(255,255,255,.6);font-size:8px;text-shadow:0 0 3px #000;direction:ltr}
 .mk{background:var(--c);border:2px solid #fff;border-radius:50%;width:14px;height:14px;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
-.mk span{position:absolute;top:-19px;left:50%;transform:translateX(-50%);font:700 11px Tahoma;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap}
+.mk span{position:absolute;top:-19px;left:50%;transform:translateX(-50%);font:700 11px Tahoma;color:#fff;text-shadow:0 0 3px #000,0 0 5px #000,0 1px 3px #000;white-space:nowrap}
 #map,#map2{isolation:isolate}
 .tags{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;max-width:62%}.tag.wa{background:#25d366;color:#06240f;text-decoration:none;padding:5px 12px}
 .acts{display:flex;gap:8px}.acts .btn{flex:1}
@@ -310,7 +310,11 @@ $('sbox').addEventListener('click', e => { const r = e.target.closest('[data-ope
 document.addEventListener('click', e => { if (e.target.closest('a')) return; const r = e.target.closest('[data-p]'); if (r && !r.closest('.sheet') && r.id !== 'sheet') openCar(r.dataset.p); });
 
 function mkMap(id) { const m = L.map(id, { zoomControl: false, attributionControl: false });
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, className: 'tiles' }).addTo(m);
+  // satellite photo, with the road names and the place names drawn over it
+  const esri = (s, o) => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/' + s + '/MapServer/tile/{z}/{y}/{x}', Object.assign({ maxZoom: 19 }, o)).addTo(m);
+  esri('World_Imagery', { attribution: '© Esri, Maxar, Earthstar Geographics' });
+  esri('Reference/World_Transportation', { maxNativeZoom: 17, minZoom: 12, opacity: .8 }); esri('Reference/World_Boundaries_and_Places', { maxNativeZoom: 17 });
+  L.control.attribution({ position: 'bottomleft', prefix: false }).addTo(m);
   m.setView([25.39, 55.45], 11);
   const all = L.control({ position: 'bottomright' });
   all.onAdd = () => { const b = L.DomUtil.create('button', 'allcars'); b.type = 'button'; b.textContent = 'كل السيارات'; L.DomEvent.disableClickPropagation(b);
