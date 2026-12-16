@@ -43,7 +43,7 @@ nav .badge{position:absolute;top:-2px;left:calc(50% - 22px);background:var(--bad
 .view{display:none}.view.on{display:flex;flex-direction:column;gap:12px}
 .sheet{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.55);display:none;align-items:flex-end}.sheet.on{display:flex}
 .sheet .box{background:var(--card);width:100%;border-radius:22px 22px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;border-top:1px solid var(--line)}
-.grab{width:42px;height:5px;background:#3a4252;border-radius:3px;margin:0 auto 12px}
+.grab{position:sticky;top:-16px;z-index:5;height:32px;margin:-16px -16px 0;background:var(--card);touch-action:none}.grab::after{content:'';position:absolute;top:12px;left:50%;width:42px;height:5px;margin-left:-21px;background:#3a4252;border-radius:3px}
 .kv{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}.kv span:first-child{color:var(--dim)}
 .btn{display:block;width:100%;margin-top:12px;background:var(--gold);color:#1a1405;border:0;border-radius:12px;padding:13px;font-size:15px;font-weight:700;text-align:center;text-decoration:none}
 .eng{display:flex;gap:8px;margin-top:10px}.ebtn{flex:1;border:1px solid var(--line);background:#222834;color:var(--txt);border-radius:12px;padding:12px;font-size:15px;font-weight:700}
@@ -303,7 +303,7 @@ function render(D) {
   if (!m1) { m1 = mkMap('map'); L1 = L.layerGroup().addTo(m1); }
   drawMarkers('map', m1, L1);
   if (m2) drawMarkers('map2', m2, L2);
-  const open = $('sheet').classList.contains('on') && $('sheet').dataset.p; if (open && !engBusy) openCar(open, true);
+  const open = $('sheet').classList.contains('on') && $('sheet').dataset.p; if (open && !engBusy && !sheetDrag) openCar(open, true);
 }
 
 function drawList() { const q = $('q').value.trim();
@@ -355,6 +355,22 @@ $('sbox').addEventListener('click', e => {
   };
 });
 $('sheet').onclick = e => { if (e.target === $('sheet') || e.target.classList.contains('grab')) { $('sheet').classList.remove('on'); $('sheet').dataset.p = ''; } };
+// ===== swipe a window down to close it: from its top bar at any time, or from anywhere while it is scrolled to the top =====
+let sheetDrag = false;
+{ const sh = $('sheet'), bx = $('sbox'); let t0 = null, dy = 0, shut = false;
+  const put = (y, ms) => { bx.style.transition = ms ? `transform ${ms}ms ease-out` : 'none'; bx.style.transform = y ? `translateY(${y}px)` : ''; };
+  bx.addEventListener('touchstart', e => { if (shut) return; const t = e.touches[0];
+    t0 = e.touches.length === 1 && (bx.scrollTop <= 0 || e.target.closest('.grab')) ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
+    if (sheetDrag) { sheetDrag = false; put(0, 180); } }, { passive: true });
+  bx.addEventListener('touchmove', e => { if (!t0) return; const t = e.touches[0], x = t.clientX - t0.x, y = t.clientY - t0.y;
+    if (!sheetDrag) { if (Math.abs(x) < 4 && Math.abs(y) < 4) return; if (y <= Math.abs(x)) { t0 = null; return; } sheetDrag = true; }
+    if (e.cancelable) e.preventDefault(); dy = Math.max(0, y); put(dy, 0); }, { passive: false });
+  const end = e => { if (!sheetDrag) { t0 = null; return; }
+    const fast = dy > 40 && dy / Math.max(1, Date.now() - t0.at) > 0.45; t0 = null;
+    if (e.type === 'touchcancel' || !(fast || dy > Math.min(130, bx.offsetHeight / 3))) { sheetDrag = false; put(0, 180); return; }
+    shut = true; put(bx.offsetHeight, 180);
+    setTimeout(() => { sh.classList.remove('on'); sh.dataset.p = ''; put(0, 0); shut = sheetDrag = false; }, 180); };
+  bx.addEventListener('touchend', end); bx.addEventListener('touchcancel', end); }
 $('sbox').addEventListener('click', e => { const r = e.target.closest('[data-open]'); if (r) openCar(r.dataset.open); });
 document.addEventListener('click', e => { if (e.target.closest('a')) return; const r = e.target.closest('[data-p]'); if (r && !r.closest('.sheet') && r.id !== 'sheet') openCar(r.dataset.p); });
 
@@ -781,7 +797,7 @@ function finDetail(x) {
   if (x.note) h += `<div class="longnote">${esc(x.note)}</div>`;
   const owe = x._k === 'active' ? x.due : x._k === 'bad-b' ? x.amount : /^(debts|bad-a|case-a|case-b)$/.test(x._k) ? x.rem : null;
   h += wa(x, owe) + tel(x.phone) +`<button class="btn" style="background:#222834;color:var(--txt)" onclick="closeSheet()">إغلاق</button>`;
-  $('sheet').dataset.p = ''; $('sbox').innerHTML = h; $('sheet').classList.add('on');
+  $('sheet').dataset.p = ''; $('sbox').innerHTML = (h.includes('class="grab"') ? '' : '<div class="grab"></div>') + h; $('sbox')._h = null; $('sbox').scrollTop = 0; $('sheet').classList.add('on');
 }
 if (typeof closeSheet !== 'function') window.closeSheet = () => $('sheet').classList.remove('on');
 document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.v === 'fin') finOpen(); });
