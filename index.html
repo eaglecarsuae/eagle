@@ -51,6 +51,10 @@ nav .badge{position:absolute;top:-2px;left:calc(50% - 22px);background:var(--bad
 .pin{margin-top:12px;background:#11151c;border:1px solid var(--line);border-radius:14px;padding:12px}.pin input{width:100%;margin-top:8px;background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:12px;font-size:18px;text-align:center;letter-spacing:6px}
 .note{font-size:13px;color:var(--dim);margin-top:8px;text-align:center}.note.bad{color:var(--bad)}.note.okm{color:var(--ok)}
 body.priv .sec{filter:blur(7px);user-select:none}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--dim);font:13px inherit;font-family:inherit;text-align:right;line-height:1.5}
+.tile b{display:block;font-size:19px;color:var(--txt)}.tile span{display:block;font-size:12px}
+.sh2{font-size:17px;margin-bottom:10px}.sumbox{background:#11151c;border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center;font-size:13px;color:var(--dim);margin-bottom:6px}.sumbox b{display:block;font-size:24px}
+.rn{display:grid;grid-template-columns:58px 1fr 1fr 1fr;gap:6px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:12px;text-align:center}.rn:last-child{border:0}.rn .plate{text-align:right;font-size:15px}.rn.h{color:var(--dim);padding-top:4px}.rn .tag{padding:4px 2px;font-size:12px}
 .oilsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.oilsum .kpi.l b{color:var(--bad)}.oilsum .kpi.n b{color:var(--warn)}.oilsum .kpi.k b{color:var(--ok)}.oilsum .kpi.z b{color:var(--dim)}
 .oilr{flex-wrap:wrap}.oilr .left{font-weight:700;font-size:15px;white-space:nowrap}.oilr .km{flex-basis:100%;display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
 .oilr .bar{flex-basis:100%;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.oilr .bar i{display:block;height:100%;border-radius:3px}.oilr .do{flex-basis:100%;display:flex;gap:8px;align-items:center;justify-content:space-between}
@@ -137,9 +141,10 @@ body .rp input[type=range]{width:100%;height:34px;margin:4px 0 0;accent-color:#d
     <div class="kpi"><b class="sec" id="k3">0</b>متاحة</div>
     <div class="kpi"><b class="sec" id="k4">0</b>تتحرك</div>
   </div>
-  <form class="ask" id="ask" action="#" autocomplete="off"><input id="askq" enterkeyhint="go" placeholder="اسأل عن سيارة أو زبون"><button type="button" id="askmic" aria-label="اسأل بالصوت"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M8 21h8M12 17v4"/></svg></button></form>
+  <form class="ask" id="ask" action="#" autocomplete="off"><input id="askq" enterkeyhint="go" placeholder="اسأل عن سيارة أو مستأجر"><button type="button" id="askmic" aria-label="اسأل بالصوت"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M8 21h8M12 17v4"/></svg></button></form>
   <div class="card" id="askout"></div>
   <div id="map"></div>
+  <div class="tiles" id="tiles"></div>
   <div class="card" id="pushbox" style="display:none"><h2>🔔 الإشعارات</h2><div class="mid">تنبيه على هاتفك بالسيارات المتأخرة والعائدة اليوم، والترخيص والتأمين والبطارية والزيت.</div><button class="btn" id="pushgo">تفعيل الإشعارات</button><div class="note" id="pushmsg"></div></div>
   <div class="card"><h2>مهام اليوم <small id="tcount"></small></h2><div id="today"></div></div>
 </section>
@@ -200,10 +205,12 @@ function ageMin(c, D) {
   if (c.ts && D.now_ts) return (D.now_ts - c.ts) / 60;
   const m = /(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+) (AM|PM)/.exec(c.t || ''); if (!m) return 1e9;
   const h = +m[4] % 12 + (m[7] === 'PM' ? 12 : 0); return (Date.now() - new Date(+m[1], m[2] - 1, +m[3], h, +m[5], +m[6])) / 6e4; }
-function tagOf(c) { return c.ret != null && c.ret < 0 ? ['متأخرة', 't-bad'] : c.ret === 0 ? ['ترجع اليوم', 't-warn'] : c.rented ? ['مؤجرة', 't-ok'] : ['متاحة', 't-blue']; }
+function tagOf(c) { return c.ret != null && c.ret < 0 ? ['متأخرة', 't-bad'] : c.ret === 0 ? ['تعود اليوم', 't-warn'] : c.rented ? ['مؤجرة', 't-ok'] : ['متاحة', 't-blue']; }
 const dayTxt = n => n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n <= 10 ? n + ' أيام' : n + ' يوماً';
 // idle counter: days since the last return (Excel), and about how much rent that is at the car's last daily price
 function idleDays(c) { if (c.status !== 'متاحة' || c.contract || !c.free_since) return 0; const n = new Date(); return Math.max(0, -days(c.free_since, new Date(n.getFullYear(), n.getMonth(), n.getDate()))); }
+// «باقٍ يومان» is the subject form; «منذ يومين» uses dayTxt
+const dayNom = n => n === 2 ? 'يومان' : dayTxt(n);
 const F = { all: ['الكل', c => true], rent: ['مؤجرة', c => c.rented], free: ['متاحة', c => !c.rented], move: ['متحركة', c => c.spd > 0], late: ['متأخرة', c => c.ret != null && c.ret < 0] };
 
 // write to the page only when something really changed, so the 30 s refresh never makes the screen jump
@@ -233,6 +240,26 @@ function drawOil() {
     return `<div class="row oilr" data-p="${c.plate}"><span class="plate">${c.plate}</span><span class="mid"><b>${c.model}</b>${where}</span><span class="left" style="color:${col}">${c.oil < 0 ? 'متأخر ' + km(-c.oil) : 'باقٍ ' + km(c.oil)} كم</span>
       <span class="bar"><i style="width:${Math.max(2, Math.min(100, 100 - c.oil / 100))}%;background:${col}"></i></span>${c.next_oil_km ? `<span class="km"><span>آخر تغيير: ${km(c.next_oil_km - 1e4)}</span><span>القادم: ${km(c.next_oil_km)}</span></span>` : ''}${act ? `<span class="do">${act}</span>` : ''}</div>`; }).join('') || '<div class="empty">لا توجد بيانات للزيت</div>'); }
 
+// ===== home tiles: rent lost on idle cars, and every renewal date in one table =====
+const RN = [['reg', 'الترخيص'], ['ins', 'التأمين'], ['bat', 'ضمان البطارية']], RSOON = 30;
+const idleCars = () => cars.filter(c => c.status === 'متاحة' && !c.contract).sort((a, b) => idleDays(b) - idleDays(a) || a.plate.localeCompare(b.plate));
+const lost = c => Math.round(idleDays(c) * (c.rate || 0)), kmN = v => v.toLocaleString('en');
+function drawTiles() {
+  const I = idleCars(), V = cars.flatMap(c => RN.map(([k]) => c[k])).filter(v => v != null), x = V.filter(v => v < 0).length, s = V.filter(v => v >= 0 && v <= RSOON).length;
+  setH('tiles', `<button type="button" class="tile" data-sheet="idle">إيجار فائت تقريباً<b class="sec" style="color:${I.some(lost) ? 'var(--bad)' : 'var(--ok)'}">${kmN(I.reduce((t, c) => t + lost(c), 0))} درهم</b><span>سيارات بلا عقد: ${I.length}</span></button>
+    <button type="button" class="tile" data-sheet="renew">التجديدات المنتهية<b style="color:${x ? 'var(--bad)' : 'var(--ok)'}">${x}</b><span>تنتهي خلال ${RSOON} يوماً: ${s}</span></button>`);
+}
+function openIdle() { const I = idleCars(), M = cars.filter(c => c.status === 'صيانة');
+  const since = c => { const n = new Date(), d = c.free_since ? Math.max(0, -days(c.free_since, new Date(n.getFullYear(), n.getMonth(), n.getDate()))) : null; return d == null ? '' : d ? ' منذ ' + dayTxt(d) : ' منذ اليوم'; };
+  return `<h2 class="sh2">السيارات بلا عقد</h2><div class="sumbox"><b class="sec" style="color:var(--bad)">${kmN(I.reduce((t, c) => t + lost(c), 0))} درهم</b>إيجار فائت تقريباً منذ آخر إرجاع لكل سيارة</div>`
+    + (I.map(c => `<div class="row" data-open="${c.plate}"><span class="plate">${c.plate}</span><span class="mid"><b>${c.model}</b>بلا عقد${since(c)}${c.rate ? ` · <span class="sec">${kmN(c.rate)} درهم يومياً</span>` : ' · السعر اليومي غير مسجّل'}</span><b class="sec" style="color:${lost(c) ? 'var(--bad)' : 'var(--dim)'};white-space:nowrap">${kmN(lost(c))} درهم</b></div>`).join('') || '<div class="empty">لا توجد سيارات بلا عقد</div>')
+    + M.map(c => `<div class="row" data-open="${c.plate}"><span class="plate">${c.plate}</span><span class="mid"><b>${c.model}</b>في الصيانة${since(c)}</span><span class="tag t-dim">لا تُحتسب</span></div>`).join(''); }
+function openRenew() { const low = c => Math.min(...RN.map(([k]) => c[k] ?? 1e9)), cell = v => v == null ? '<span class="tag t-dim">—</span>' : v < 0 ? `<span class="tag t-bad">منذ ${dayTxt(-v)}</span>` : `<span class="tag ${v <= RSOON ? 't-warn' : 't-ok'}">${v === 0 ? 'اليوم' : dayNom(v)}</span>`;
+  return `<h2 class="sh2">التجديدات</h2><div class="note" style="margin:0 0 8px;text-align:right"><span style="color:var(--bad)">الأحمر</span> منتهٍ · <span style="color:var(--warn)">البرتقالي</span> ينتهي خلال ${RSOON} يوماً · <span style="color:var(--ok)">الأخضر</span> سارٍ</div><div class="rn h"><span class="plate" style="font-size:12px">السيارة</span>${RN.map(r => `<span>${r[1]}</span>`).join('')}</div>`
+    + [...cars].sort((a, b) => low(a) - low(b) || a.plate.localeCompare(b.plate)).map(c => `<div class="rn" data-open="${c.plate}"><span class="plate">${c.plate}</span>${RN.map(([k]) => cell(c[k])).join('')}</div>`).join(''); }
+$('tiles').onclick = e => { const b = e.target.closest('[data-sheet]'); if (!b) return; const bx = $('sbox'); bx._h = null;
+  bx.innerHTML = '<div class="grab"></div>' + (b.dataset.sheet === 'idle' ? openIdle() : openRenew()); $('sheet').dataset.p = ''; $('sheet').classList.add('on'); bx.scrollTop = 0; };
+
 function render(D) {
   if (D.error) { $('fresh').textContent = 'غير متصل'; $('err').textContent = D.error; $('err').style.display = 'block'; return; }
   $('err').style.display = 'none'; canEng = D.can_engine !== false;
@@ -248,11 +275,11 @@ function render(D) {
 
   const T = [];
   cars.forEach(c => { if (c.spd > SPEED) T.push([0, c, 'سرعة ' + Math.round(c.spd), 't-bad']); });
-  cars.forEach(c => { if (c.ret != null && c.ret < 0) T.push([1, c, 'متأخرة ' + (-c.ret) + ' يوم', 't-bad']); });
+  cars.forEach(c => { if (c.ret != null && c.ret < 0) T.push([1, c, 'متأخرة ' + dayTxt(-c.ret), 't-bad']); });
   cars.forEach(c => { if (c.ret === 0) T.push([2, c, 'تعود اليوم', 't-warn']); });
-  cars.forEach(c => [['reg', 'الترخيص'], ['ins', 'التأمين'], ['bat', 'البطارية']].forEach(([k, nm]) => {
-    const v = c[k]; if (v != null && v <= 7) T.push([3, c, nm + (v < 0 ? (k === 'bat' ? ' منتهية' : ' منتهٍ') : v === 0 ? (k === 'bat' ? ' تنتهي اليوم' : ' ينتهي اليوم') : ' باقي ' + v + ' يوم'), v < 0 ? 't-bad' : 't-warn']); }));
-  cars.forEach(c => { if (c.oil != null && c.oil < 500) T.push([4, c, 'الزيت ' + (c.oil < 0 ? 'متأخر' : 'باقي ' + c.oil + ' كم'), 't-warn']); });
+  cars.forEach(c => [['reg', 'الترخيص'], ['ins', 'التأمين'], ['bat', 'ضمان البطارية']].forEach(([k, nm]) => {
+    const v = c[k]; if (v != null && v <= 7) T.push([3, c, nm + (v < 0 ? ' منتهٍ' : v === 0 ? ' ينتهي اليوم' : ': باقٍ ' + dayNom(v)), v < 0 ? 't-bad' : 't-warn']); }));
+  cars.forEach(c => { if (c.oil != null && c.oil < 500) T.push([4, c, 'الزيت ' + (c.oil < 0 ? 'متأخر' : 'باقٍ ' + c.oil + ' كم'), 't-warn']); });
   T.sort((a, b) => a[0] - b[0]);
   // one line per car, with all its alerts; the most urgent car first
   const G = []; T.forEach(t => { const g = G.find(x => x.c === t[1]); if (g) g.tags.push(t); else G.push({ c: t[1], tags: [t] }); });
@@ -271,6 +298,7 @@ function render(D) {
     <text x="18" y="21.5" text-anchor="middle" fill="#eef1f6" font-size="10" font-weight="800">${c.oil == null ? '—' : o < 0 ? '!' : Math.round(o / 1000) + 'k'}</text></svg>${c.plate}</div>`; }).join(''));
 
   drawOil();
+  drawTiles();
 
   if (!m1) { m1 = mkMap('map'); L1 = L.layerGroup().addTo(m1); }
   drawMarkers('map', m1, L1);
@@ -287,17 +315,17 @@ $('q').oninput = drawList;
 $('chips').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; filt = b.dataset.f;
   document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); $('chips')._h = null; drawList(); };
 
-function dd(v) { return v == null ? '—' : v < 0 ? `<span style="color:var(--bad)">منتهٍ</span>` : `<span style="color:${v <= 30 ? 'var(--warn)' : 'var(--ok)'}">${v} يوم</span>`; }
+function dd(v) { return v == null ? '—' : v < 0 ? `<span style="color:var(--bad)">منتهٍ</span>` : `<span style="color:${v <= 30 ? 'var(--warn)' : 'var(--ok)'}">${v === 0 ? 'ينتهي اليوم' : dayNom(v)}</span>`; }
 function openCar(p, refresh) { const c = cars.find(x => x.plate === p); if (!c) return; const [t, cls] = tagOf(c);
   const html = `<div class="grab"></div>
   <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span class="plate" style="font-size:24px">${c.plate}</span><span class="mid"><b>${c.model} · ${c.color}</b>${c.st}</span><span class="tag ${cls}">${t}</span></div>
   ${c.renter ? `<div class="kv"><span>المستأجر</span><span class="sec">${c.renter}</span></div><div class="kv"><span>العقد</span><span class="sec">${c.contract || '—'}</span></div>
-  <div class="kv"><span>موعد العودة</span><span>${c.expected ? c.expected + (c.ret < 0 ? ` <b style="color:var(--bad)">(متأخرة ${-c.ret} يوم)</b>` : '') : 'مفتوح'}</span></div>` : ''}
+  <div class="kv"><span>موعد العودة</span><span>${c.expected ? c.expected + (c.ret < 0 ? ` <b style="color:var(--bad)">(متأخرة ${dayTxt(-c.ret)})</b>` : '') : 'مفتوح'}</span></div>` : ''}
   ${c.status === 'متاحة' && c.free_since && !c.contract ? `<div class="kv"><span>بلا عقد منذ</span><span style="color:var(--warn)">${idleDays(c) ? dayTxt(idleDays(c)) : 'اليوم'}</span></div>${idleDays(c) && c.rate ? `<div class="kv"><span>إيجار فائت تقريباً</span><span class="sec" style="color:var(--bad)">${Math.round(idleDays(c) * c.rate).toLocaleString('en')} درهم</span></div>` : ''}` : ''}
   <div class="kv"><span>العداد</span><span>${c.odo == null ? '—' : c.odo.toLocaleString('en') + ' كم'}</span></div>
   <div class="kv"><span>الزيت المتبقي</span><span style="color:${c.oil != null && c.oil < 500 ? 'var(--bad)' : 'inherit'}">${c.oil == null ? '—' : c.oil.toLocaleString('en') + ' كم'}</span></div>
   <div class="kv"><span>الترخيص</span><span>${dd(c.reg)}</span></div><div class="kv"><span>التأمين</span><span>${dd(c.ins)}</span></div>
-  <div class="kv"><span>البطارية</span><span>${dd(c.bat)}</span></div><div class="kv"><span>آخر إشارة</span><span>${c.t}</span></div>
+  <div class="kv"><span>ضمان البطارية</span><span>${dd(c.bat)}</span></div><div class="kv"><span>آخر إشارة</span><span>${c.t}</span></div>
   ${c.phone ? `<div class="acts">${carWa(c) ? `<a class="btn" style="background:#25d366;color:#06240f" href="${carWa(c)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}<a class="btn" style="background:#222834;color:var(--txt)" href="tel:${waNum(c.phone) ? '+' + waNum(c.phone) : String(c.phone).replace(/[^\d+]/g, '')}">📞 اتصال</a></div>` : ''}
   <a class="btn" href="https://maps.google.com/?q=${c.lat},${c.lng}" target="_blank" rel="noopener">📍 عرض الموقع على خرائط Google</a>
   ${canEng ? `<div class="eng"><button class="ebtn kill" data-a="kill" ${c.spd > 0 ? 'disabled' : ''}>⛔ فصل المحرك</button><button class="ebtn res" data-a="resume">✅ إعادة التشغيل</button></div>` : ''}
@@ -384,7 +412,7 @@ load(); setInterval(() => { if (!document.hidden) load(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 </script>
 <div id="login"><img src="icon-512.png" alt=""><h2>النسر لتأجير السيارات</h2>
-  <input id="lcode" type="password" autocomplete="current-password" enterkeyhint="go" placeholder="كود الدخول">
+  <input id="lcode" type="password" autocomplete="current-password" enterkeyhint="go" placeholder="رمز الدخول">
   <button id="lgo">دخول</button><div class="note bad" id="lmsg"></div></div>
 <script>
 const API = "https://script.google.com/macros/s/AKfycbzNNEyi4Y8iUYvxnKi7mitOctNoPBi4EzveAv7hQPMo3FAAwy_K-qXd8XGYKOz5yBogUw/exec";
@@ -393,7 +421,7 @@ function apiPost(o) {
   // reading gives up after 25 s, so a lost connection can never leave the app stuck (engine orders are never cut short)
   const ac = o.api === 'data' ? new AbortController() : null; if (ac) setTimeout(() => ac.abort(), 25000);
   return fetch(API, { method: 'POST', signal: ac ? ac.signal : undefined, body: JSON.stringify(Object.assign({ code: getCode() }, o)) }).then(r => r.json())
-    .then(d => { if (d.auth === false) { showLogin(d.msg); throw new Error(d.msg); } return d; });
+    .then(d => { if (d.auth === false) { showLogin(String(d.msg || '').replace('كود', 'رمز')); throw new Error(d.msg); } return d; });
 }
 // the last screen is kept on the phone and shown at once; live data replaces it when it arrives. Cleared on sign-out.
 const LAST = 'eagle-last';
@@ -567,16 +595,16 @@ function finDraw() {
   if (finView === 'active') {
     list = A.map(x => Object.assign({ _k: 'active', due: (x.rem || 0) + (x.prev || 0) }, x)).sort((a, b) => b.due - a.due);
     top = `<div class="fsum"><div><b>${A.length}</b>عقود مفتوحة</div><div><b>${money(owed)}</b>مستحق</div><div><b>${money(sum(A, x => x.paid))}</b>المدفوع</div></div>`;
-    rows = list.map((x, i) => hit(x) ? line(i, x.name, `عقد ${esc(x.no)} · ${esc(x.plate)} · من ${esc(x.start)}${x.nopay ? ' · ' + x.nopay + ' يوم بلا دفع' : ''}`, money(x.due), amtCls(x.due)) : '').join('');
+    rows = list.map((x, i) => hit(x) ? line(i, x.name, `عقد ${esc(x.no)} · ${esc(x.plate)} · من ${esc(x.start)}${x.nopay ? ' · ' + dayTxt(x.nopay) + ' بلا دفع' : ''}`, money(x.due), amtCls(x.due)) : '').join('');
   } else if (finView === 'debts') {
     list = (Db.rows || []).map(x => Object.assign({ _k: 'debts' }, x));
-    top = `<div class="fsum"><div><b>${list.length}</b>عقد</div><div><b>${money(Db.total)}</b>الإجمالي</div><div><b>${Db.oldest == null ? '—' : Db.oldest + ' يوم'}</b>أقدم دين</div></div>`;
+    top = `<div class="fsum"><div><b>${list.length}</b>عقد</div><div><b>${money(Db.total)}</b>الإجمالي</div><div><b>${Db.oldest == null ? '—' : dayNom(Db.oldest)}</b>أقدم دين</div></div>`;
     rows = list.map((x, i) => hit(x) ? line(i, x.name, `عقد ${esc(x.no)} · ${esc(x.plate)} · منذ ${esc(x.since)} يوم${x.note ? ' · ' + esc(x.note) : ''}`, money(x.rem), 'red') : '').join('');
   } else if (finView === 'bad') {
     const a = (B.a || []).map(x => Object.assign({ _k: 'bad-a' }, x)), b = (B.b || []).map(x => Object.assign({ _k: 'bad-b' }, x));
     list = a.concat(b);
     top = `<div class="fsum"><div><b>${money(badTot)}</b>الإجمالي المحتسب</div><div><b>${a.length}</b>عقود متعثرة</div><div><b>${b.length}</b>ديون ورقية</div></div>`;
-    rows = `<div class="fsec">عقود من النظام</div>` + a.map((x, i) => hit(x) ? line(i, x.name, `عقد ${esc(x.no)}${x.nopay != null ? ' · ' + x.nopay + ' يوم بلا دفع' : ''}`, money(x.rem), 'red') : '').join('')
+    rows = `<div class="fsec">عقود من النظام</div>` + a.map((x, i) => hit(x) ? line(i, x.name, `عقد ${esc(x.no)}${x.nopay ? ' · ' + dayTxt(x.nopay) + ' بلا دفع' : ''}`, money(x.rem), 'red') : '').join('')
       + `<div class="fsec">ديون ورقية قديمة</div>` + b.map((x, j) => hit(x) ? line(a.length + j, x.name, `${esc(x.status || '')}${x.date ? ' · ' + esc(x.date) : ''}`, money(x.amount), x.counted ? 'red' : '') : '').join('');
   } else if (finView === 'cases') {
     const a = (C.a || []).map(x => Object.assign({ _k: 'case-a' }, x)), b = (C.b || []).map(x => Object.assign({ _k: 'case-b' }, x)).sort((p, r) => (r.rem || 0) - (p.rem || 0));
@@ -606,7 +634,7 @@ function finDraw() {
   } else if (finView === 'month') {
     list = months.map(x => Object.assign({ _k: 'month', name: x.m + ' ' + (M.year || '') }, x));
     top = `<div class="fsum"><div><b>${money(yearTot.inc)}</b>المقبوضات</div><div><b>${money(yearTot.exp)}</b>المصروفات</div><div><b>${money(yearTot.net)}</b>صافي الربح</div></div>
-      <div class="fupd">السنة المعروضة هي المختارة في شيت «التقرير الشهري» في الإكسل</div>`;
+      <div class="fupd">السنة المعروضة هي المختارة في ورقة «التقرير الشهري» في الإكسل</div>`;
     rows = list.map((x, i) => (x.inc || x.exp) ? line(i, x.name, `مقبوضات ${money(x.inc)} · مصروفات ${money(x.exp)} · عقود جديدة: ${esc(x.contracts)}`, money(x.net), x.net < 0 ? 'red' : 'grn') : '').join('');
   } else if (finView === 'profit') {
     list = cars.map(x => Object.assign({ _k: 'car', name: x.plate + ' · ' + (x.type || '') }, x));
@@ -659,7 +687,7 @@ function trsDraw() {
   const unset = SYS.filter(r => !r.acc).length + MAN.filter(r => r.alert).length + (OM.rows || []).filter(r => r.alert).length + (TM.rows || []).filter(r => r.alert).length;
   if (finView === 'trs') {
     $('fin').innerHTML = trsBack() + `<div class="trs-total"><span>الإجمالي</span><b>${money(S.total)}</b><small>${esc(S.open_total || '')}</small></div>
-      <div class="fsum"><div><b>${money(S.cash)}</b>كاش<small>${esc(S.open_cash || '')}</small></div><div><b>${money(S.bank)}</b>بنك<small>${esc(S.open_bank || '')}</small></div><div><b style="color:${S.card < 0 ? 'var(--bad)' : ''}">${money(S.card)}</b>بطاقة<small>${esc(S.open_card || '')}</small></div></div>
+      <div class="fsum"><div><b>${money(S.cash)}</b>نقداً<small>${esc(S.open_cash || '')}</small></div><div><b>${money(S.bank)}</b>بنك<small>${esc(S.open_bank || '')}</small></div><div><b style="color:${S.card < 0 ? 'var(--bad)' : ''}">${money(S.card)}</b>بطاقة<small>${esc(S.open_card || '')}</small></div></div>
       ${S.alert ? `<div class="warnbox">${esc(S.alert)}</div>` : ''}
       <div class="fin-tiles">
       <button class="ftile" data-t="trs-man"><i>✍️</i><b>حركات يدوية</b><span>عدد الحركات: ${MAN.length}</span><em>${MAN.filter(thisMon).length}</em><span>حركات هذا الشهر</span></button>
@@ -722,7 +750,7 @@ function finDetail(x) {
   if (x._k === 'active') h += kv('رقم العقد', esc(x.no)) + kv('اللوحة', esc(x.plate)) + kv('نوع العقد', esc(x.type)) + kv('تاريخ التسليم', esc(x.start)) + kv('الإرجاع المتوقع', esc(x.expected))
     + kv('السعر اليومي', money(x.daily)) + kv('عدد الأيام', esc(x.days)) + kv('الإجمالي', money(x.total)) + kv('المدفوع', money(x.paid)) + kv('باقي العقد', money(x.rem))
     + kv('رصيد سابق', x.prev ? money(x.prev) : '') + kv('إجمالي المستحق عليه', `<b style="color:${x.due > 0 ? 'var(--bad)' : 'var(--ok)'}">${money(x.due)}</b>`) + kv('آخر دفعة', esc(x.last)) + kv('أيام بلا دفع', esc(x.nopay)) + kv('المتابعة', esc(x.follow));
-  else if (x._k === 'debts') h += kv('رقم العقد', esc(x.no)) + kv('اللوحة', esc(x.plate)) + kv('من', esc(x.from)) + kv('تاريخ الاستلام', esc(x.back)) + kv('منذ', x.since + ' يوم')
+  else if (x._k === 'debts') h += kv('رقم العقد', esc(x.no)) + kv('اللوحة', esc(x.plate)) + kv('من', esc(x.from)) + kv('تاريخ الاستلام', esc(x.back)) + kv('منذ', dayTxt(x.since))
     + kv('الإجمالي', money(x.total)) + kv('المدفوع', money(x.paid)) + kv('المتبقي عليه', `<b style="color:var(--bad)">${money(x.rem)}</b>`) + kv('آخر دفعة', esc(x.last)) + kv('ملاحظة', esc(x.note));
   else if (x._k === 'bad-a' || x._k === 'case-a') h += kv('رقم العقد', esc(x.no)) + kv('تاريخ الاستلام', esc(x.back)) + kv('الباقي', `<b style="color:var(--bad)">${money(x.rem)}</b>`) + kv('آخر دفعة', esc(x.last)) + kv('أيام بلا دفع', esc(x.nopay));
   else if (x._k === 'bad-b') h += kv('رقم العقد', esc(x.no)) + kv('التاريخ', esc(x.date)) + kv('المبلغ (كشف المالك)', money(x.amount)) + kv('المبلغ المحتسب', money(x.counted)) + kv('الحالة', esc(x.status));
@@ -789,7 +817,7 @@ const PLACES = [['الشارقة', 25.335, 55.40], ['عجمان', 25.40, 55.46],
 const distKm = (a, b, c, d) => Math.hypot((b - d) * 111.32 * Math.cos((a + c) / 2 * Math.PI / 180), (a - c) * 110.57);
 function placeOf(c) { const n = PLACES.map(p => [p[0], distKm(c.lat, c.lng, p[1], p[2])]).sort((a, b) => a[1] - b[1])[0]; return n[1] < 5 ? 'بالقرب من ' + n[0] : 'على بُعد نحو ' + Math.round(n[1]) + ' كم من ' + n[0]; }
 const normAr = s => String(s).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[؟?!.،,]/g, ' ').replace(/(\d)[\s-]+(?=\d)/g, '$1').trim();
-const leftTxt = v => v == null ? 'غير مسجّل' : v < 0 ? 'منتهٍ' : v === 0 ? 'ينتهي اليوم' : 'باقٍ ' + dayTxt(v);
+const leftTxt = v => v == null ? 'غير مسجّل' : v < 0 ? 'منتهٍ' : v === 0 ? 'ينتهي اليوم' : 'باقٍ ' + dayNom(v);
 function answer(q0) {   // returns { text, plate }
   const q = normAr(q0), has = (...w) => w.some(x => q.includes(x)), priv = document.body.classList.contains('priv');
   if (!cars.length) return { text: 'لم تصل البيانات بعد، حاول بعد لحظات.' };
@@ -819,7 +847,7 @@ function answer(q0) {   // returns { text, plate }
   if (has('زيت')) return list('تحتاج إلى زيت قريباً', cars.filter(c => c.oil != null && c.oil < 1000).map(c => c.plate));
   for (const [k, w, nm] of [['reg', 'ترخيص', 'الترخيص'], ['ins', 'تامين', 'التأمين'], ['bat', 'بطاري', 'ضمان البطارية']]) if (has(w)) return list(nm + ' منتهٍ أو ينتهي خلال 30 يوماً', cars.filter(c => c[k] != null && c[k] <= 30).map(c => c.plate + ' (' + leftTxt(c[k]) + ')'));
   if (has('كم سياره', 'كام', 'عدد', 'اسطول')) return { weak: true, text: 'الأسطول ' + cars.length + ' سيارة: ' + cars.filter(c => c.rented).length + ' مؤجرة، و' + cars.filter(c => c.status === 'متاحة').length + ' متاحة، و' + cars.filter(c => c.spd > 0).length + ' تتحرك الآن.' };
-  return { weak: true, text: 'لم أفهم السؤال. جرّب مثلاً:\nأين 62378؟\nمن المتأخر؟\nما السيارات المتاحة؟\nكم باقٍ على زيت 81096؟\nمحمد أحمد عليه كم؟\nكم حصّلنا اليوم؟\nكم الكاش في الخزينة؟' };
+  return { weak: true, text: 'لم أفهم السؤال. جرّب مثلاً:\nأين 62378؟\nمن المتأخر؟\nما السيارات المتاحة؟\nكم باقٍ على زيت 81096؟\nكم رصيد محمد أحمد؟\nكم حصّلنا اليوم؟\nكم النقد في الخزينة؟' };
 }
 // ---- money questions: answered from finData, so only after the المالية PIN was entered (the الخزينة is never used here) ----
 const FIN_WORDS = ['عليه', 'عليها', 'عليهم', 'عليا', 'فلوس', 'حساب', 'مديون', 'ديون', 'دين ', 'دفع', 'سدد', 'سداد', 'تسديد', 'مستحق', 'قضي', 'قضاي', 'مخالف', 'حصل', 'تحصيل', 'قبض', 'رصيد', 'متعثر', 'المبلغ', 'درهم', 'ماليه'];
@@ -880,7 +908,7 @@ function finAnswer(q0) {   // null = not a money question
   const top = act.filter(r => r.due > 0).sort((a, b) => b.due - a.due);
   return ans('المستحق على العقود المفتوحة: ' + aed(sum(top, r => r.due)) + '\nمديونيات العقود المغلقة: ' + aed((D.debts || {}).total) + '\nالأعلى في العقود المفتوحة:', top.slice(0, 5)); }
 // الخزينة questions: answered from trsData, only for people the server lets in (finUser === true)
-const TRS_WORDS = /(^|\s)(و|ف)?(ال|بال|لل|ب|ل)?(خزين[هتا]|خزن[هت]|حزينه|كاش|بنك|بطاق[هت]|سلف|سلفه|سلفيات|عمده|مصاريف|مصروف|مصروفات|منصرف|وارد|رصيدنا)(?=\s|$)|(^|\s)(صرفنا|(محمود|طارق|رامي) (صرف|خد|اخد|اخذ|سحب)|(صرف|خد|اخد|اخذ|سحب) (محمود|طارق|رامي))(?=\s|$)/;
+const TRS_WORDS = /(^|\s)(و|ف)?(ال|بال|لل|ب|ل)?(خزين[هتا]|خزن[هت]|حزينه|كاش|نقد|بنك|بطاق[هت]|سلف|سلفه|سلفيات|عمده|مصاريف|مصروف|مصروفات|منصرف|وارد|رصيدنا)(?=\s|$)|(^|\s)(صرفنا|(محمود|طارق|رامي) (صرف|خد|اخد|اخذ|سحب)|(صرف|خد|اخد|اخذ|سحب) (محمود|طارق|رامي))(?=\s|$)/;
 const isTrs = q => { const n = normAr(q); return !/\d{3}/.test(n) && (TRS_WORDS.test(n) || (/رصيد/.test(n) && !askTokens(q).length)); };
 function trsAnswer(q) { const D = trsData, S = D.summary || {}, n = normAr(q) + ' ', has = (...w) => w.some(x => n.includes(x)), num = v => '\u200e' + Math.round(v || 0).toLocaleString('en') + ' درهم';
   const out = (text, v) => ({ fin: true, text, foot: 'آخر حفظ لملف الخزينة: ' + (D.source_saved || '—'), opts: [['فتح صفحة الخزينة', () => { finView = v || 'trs'; finQ = ''; document.querySelector('nav button[data-v="fin"]').click(); scrollTo(0, 0); }]] });
@@ -897,9 +925,9 @@ function trsAnswer(q) { const D = trsData, S = D.summary || {}, n = normAr(q) + 
       if (!part) v += sum((D.manual || []).filter(f), r => r.amount) + (inn ? 0 : sum(((D.omda || {}).rows || []).filter(r => on(r) && r.kind === 'أخذ'), r => r.amount) + sum(((D.tm || {}).rows || []).filter(on), r => r.amount)); return out(nm + (part ? ' – ' + part : '') + ' ' + dn + ': ' + num(v)); }
     return out(part ? sumOf(nm + ' – ' + part, src((inn ? 'وارد' : 'منصرف') + ' – ' + part)) : sumOf('إجمالي ' + nm, src('إجمالي ' + nm))); }
   const A = S.accounts || [], own = p => A.find(x => x.name === 'كاش ' + p);
-  if (who && own(who)) return out('كاش ' + who + ': ' + num(own(who).bal));
-  if (has('كاش')) return out('الكاش في الخزينة: ' + num(S.cash)); if (has('بنك')) return out('رصيد البنك: ' + num(S.bank)); if (has('بطاق')) return out('رصيد البطاقة: ' + num(S.card));
-  return out('إجمالي الخزينة: ' + num(S.total) + '\nكاش: ' + num(S.cash) + '\nبنك: ' + num(S.bank) + '\nبطاقة: ' + num(S.card) + ['طارق', 'محمود'].map(p => own(p) && own(p).bal ? '\nكاش ' + p + ': ' + num(own(p).bal) : '').join('')); }
+  if (who && own(who)) return out('النقد لدى ' + who + ': ' + num(own(who).bal));
+  if (has('كاش', 'نقد')) return out('النقد في الخزينة: ' + num(S.cash)); if (has('بنك')) return out('رصيد البنك: ' + num(S.bank)); if (has('بطاق')) return out('رصيد البطاقة: ' + num(S.card));
+  return out('إجمالي الخزينة: ' + num(S.total) + '\nنقداً: ' + num(S.cash) + '\nبنك: ' + num(S.bank) + '\nبطاقة: ' + num(S.card) + ['طارق', 'محمود'].map(p => own(p) && own(p).bal ? '\nالنقد لدى ' + p + ': ' + num(own(p).bal) : '').join('')); }
 const CAR_WORDS = /زيت|ترخيص|تامين|بطاري|عداد/;
 // decides who answers: the cars on the screen, or المالية
 function route(q) {
