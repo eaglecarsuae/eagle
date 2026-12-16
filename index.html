@@ -792,11 +792,11 @@ function answer(q0) {   // returns { text, plate }
   if (has('زيت')) return list('تحتاج إلى زيت قريباً', cars.filter(c => c.oil != null && c.oil < 1000).map(c => c.plate));
   for (const [k, w, nm] of [['reg', 'ترخيص', 'الترخيص'], ['ins', 'تامين', 'التأمين'], ['bat', 'بطاري', 'ضمان البطارية']]) if (has(w)) return list(nm + ' منتهٍ أو ينتهي خلال 30 يوماً', cars.filter(c => c[k] != null && c[k] <= 30).map(c => c.plate + ' (' + leftTxt(c[k]) + ')'));
   if (has('كم سياره', 'كام', 'عدد', 'اسطول')) return { weak: true, text: 'الأسطول ' + cars.length + ' سيارة: ' + cars.filter(c => c.rented).length + ' مؤجرة، و' + cars.filter(c => c.status === 'متاحة').length + ' متاحة، و' + cars.filter(c => c.spd > 0).length + ' تتحرك الآن.' };
-  return { weak: true, text: 'لم أفهم السؤال. جرّب مثلاً:\nأين 62378؟\nمن المتأخر؟\nما السيارات المتاحة؟\nكم باقٍ على زيت 81096؟\nمحمد أحمد عليه كم؟\nكم حصّلنا اليوم؟' };
+  return { weak: true, text: 'لم أفهم السؤال. جرّب مثلاً:\nأين 62378؟\nمن المتأخر؟\nما السيارات المتاحة؟\nكم باقٍ على زيت 81096؟\nمحمد أحمد عليه كم؟\nكم حصّلنا اليوم؟\nكم الكاش في الخزينة؟' };
 }
 // ---- money questions: answered from finData, so only after the المالية PIN was entered (the الخزينة is never used here) ----
 const FIN_WORDS = ['عليه', 'عليها', 'عليهم', 'عليا', 'فلوس', 'حساب', 'مديون', 'ديون', 'دين ', 'دفع', 'سدد', 'سداد', 'تسديد', 'مستحق', 'قضي', 'قضاي', 'مخالف', 'حصل', 'تحصيل', 'قبض', 'رصيد', 'متعثر', 'المبلغ', 'درهم', 'ماليه'];
-const ASK_STOP = new Set(('كام كم مين من ما ماذا هو هي هل ايه اي انهي علي عن في فين اين وين مع له ليه لي عنده عليه عليها عليهم عليا باقي باق فاضل لسه فلوس فلوسه حساب حسابه مبلغ المبلغ درهم دفع دفعه دفعات دافع يدفع سدد سداد يسدد اخر امتي متي مستحق المستحق ديون الديون دين مديون مديونيه مديونيات المديونيات المديونين رصيد رصيده قضيه قضيته قضايا القضايا مخالفه مخالفات المخالفات مخالفاته حصل حصلنا تحصيل التحصيل قبض قبضنا متعثر متعثره المتعثره متاخر المتاخرين اليوم النهارده النهارده انهارده امبارح امس الشهر شهر ده دا دي هذا هذه يا نسر النسر قولي قول هات اعرض عايز اعرف ممكن لو سمحت زبون الزبون عميل العميل مستاجر المستاجر اسم اسمه الاستاذ استاذ السيد اكتر اكثر اكبر اعلي واحد ناس الناس اجمالي الاجمالي مجموع كل كله و عقد عقده سياره السياره سيارات السيارات عربيه العربيه عربيات العربيات عندنا عندي احنا عدد اسطول الاسطول ماليه الماليه شغاله موجوده دلوقتي الان حاليا غير مدفوعه المدفوعه').split(' '));
+const ASK_STOP = new Set(('كام كم مين من ما ماذا هو هي هل ايه اي انهي علي عن في فين اين وين مع له ليه لي عنده عليه عليها عليهم عليا باقي باق فاضل لسه فلوس فلوسه حساب حسابه مبلغ المبلغ درهم دفع دفعه دفعات دافع يدفع سدد سداد يسدد اخر امتي متي مستحق المستحق ديون الديون دين مديون مديونيه مديونيات المديونيات المديونين رصيد رصيده قضيه قضيته قضايا القضايا مخالفه مخالفات المخالفات مخالفاته حصل حصلنا تحصيل التحصيل قبض قبضنا متعثر متعثره المتعثره متاخر المتاخرين اليوم النهارده النهارده انهارده امبارح امس الشهر شهر ده دا دي هذا هذه يا نسر النسر قولي قول هات اعرض عايز اعرف ممكن لو سمحت زبون الزبون عميل العميل مستاجر المستاجر اسم اسمه الاستاذ استاذ السيد اكتر اكثر اكبر اعلي واحد ناس الناس اجمالي الاجمالي مجموع كل كله و عقد عقده سياره السياره سيارات السيارات عربيه العربيه عربيات العربيات عندنا عندي احنا عدد اسطول الاسطول ماليه الماليه شغاله موجوده دلوقتي الان حاليا غير مدفوعه المدفوعه الرصيد معانا فيها فيه').split(' '));
 const nmAr = s => normAr(s).replace(/(^|\s)عبد\s+ال/g, '$1عبدال').replace(/(^|\s)(ابو|ام|بن)\s+/g, '$1$2').replace(/[^ء-يa-zA-Z\s]/g, ' ').replace(/\s+/g, ' ').trim();
 // letters that speech recognition mixes up are treated as the same letter
 const fold = w => w.replace(/^ال(?=...)/, '').replace(/[ضظ]/g, 'د').replace(/[ذز]/g, 'ز').replace(/[صث]/g, 'س').replace(/ط/g, 'ت').replace(/[ؤئء]/g, '').replace(/ق/g, 'ك').replace(/ه$/, 'ا');
@@ -852,26 +852,51 @@ function finAnswer(q0) {   // null = not a money question
   if (has('مديوني')) { const d = A.filter(r => r._k === 'debts').sort((a, b) => (b.rem || 0) - (a.rem || 0)); return ans('مديونيات العقود المغلقة: ' + d.length + '\nالمبلغ: ' + aed((D.debts || {}).total) + '\nالأعلى:', d.slice(0, 5)); }
   const top = act.filter(r => r.due > 0).sort((a, b) => b.due - a.due);
   return ans('المستحق على العقود المفتوحة: ' + aed(sum(top, r => r.due)) + '\nمديونيات العقود المغلقة: ' + aed((D.debts || {}).total) + '\nالأعلى في العقود المفتوحة:', top.slice(0, 5)); }
+// الخزينة questions: answered from trsData, only for people the server lets in (finUser === true)
+const TRS_WORDS = /(^|\s)(و|ف)?(ال|بال|لل|ب|ل)?(خزين[هتا]|خزن[هت]|حزينه|كاش|بنك|بطاق[هت]|سلف|سلفه|سلفيات|عمده|مصاريف|مصروف|مصروفات|منصرف|وارد|رصيدنا)(?=\s|$)|(^|\s)(صرفنا|(محمود|طارق|رامي) (صرف|خد|اخد|اخذ|سحب)|(صرف|خد|اخد|اخذ|سحب) (محمود|طارق|رامي))(?=\s|$)/;
+const isTrs = q => { const n = normAr(q); return !/\d{3}/.test(n) && (TRS_WORDS.test(n) || (/رصيد/.test(n) && !askTokens(q).length)); };
+function trsAnswer(q) { const D = trsData, S = D.summary || {}, n = normAr(q) + ' ', has = (...w) => w.some(x => n.includes(x)), num = v => '\u200e' + Math.round(v || 0).toLocaleString('en') + ' درهم';
+  const out = (text, v) => ({ fin: true, text, foot: 'آخر حفظ لملف الخزينة: ' + (D.source_saved || '—'), opts: [['فتح صفحة الخزينة', () => { finView = v || 'trs'; finQ = ''; document.querySelector('nav button[data-v="fin"]').click(); scrollTo(0, 0); }]] });
+  const past = /(الماضي|الفايت|فات)/.test(n), sumOf = (nm, x) => nm + ' ' + (past ? 'الشهر الماضي' : 'هذا الشهر') + ': ' + num(x && (past ? x.last : x.month)), src = t => (S.by_source || []).find(x => String(x.item).startsWith(t));
+  const t = todayStr(), y = new Date(t + 'T12:00:00'); y.setDate(y.getDate() - 1); const day = has('النهارده', 'انهارده', 'اليوم') ? t : has('امبارح', 'امس') ? y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0') : '', dn = day === t ? 'اليوم' : 'أمس', on = r => r.date === day;
+  const who = has('محمود') ? 'محمود' : has('طارق') ? 'طارق' : '', spend = has('مصاريف', 'مصروف', 'صرف', 'خد ', 'اخد ', 'اخذ ', 'سحب');
+  if (has('سلف')) { const L = D.loans || {}, P = (L.people || []).filter(p => p.bal > 0).sort((a, b) => b.bal - a.bal); return out('السلف المستحقة على الغير: ' + num((L.total || {}).bal) + P.map(p => '\n' + p.name + ': ' + num(p.bal)).join(''), 'trs-loans'); }
+  if (has('عمده', 'رامي')) { const O = D.omda || {}; if (day) return out('ما أخذه العمدة ' + dn + ': ' + num(sum((O.rows || []).filter(r => on(r) && r.kind === 'أخذ'), r => r.amount)), 'trs-omda'); return out(sumOf('صافي ما أخذه العمدة', (O.sum || []).find(x => String(x.item).includes('صافي'))), 'trs-omda'); }
+  if (spend && who) { const M = D.tm || {}; if (day) return out('مصاريف ' + who + ' ' + dn + ': ' + num(sum((M.rows || []).filter(r => on(r) && r.person === who), r => r.amount)), 'trs-tm');
+    if (has('محمود') && has('طارق')) return out(sumOf('مصاريف طارق ومحمود', (M.sum || []).find(x => x.item === 'الإجمالي')), 'trs-tm'); return out(sumOf('مصاريف ' + who, (M.sum || []).find(x => x.item === who)), 'trs-tm'); }
+  const part = has('عقار') ? 'العقارات' : has('مكتب', 'السيارات', 'العربيات') ? 'مكتب السيارات' : '';
+  if (spend || has('وارد')) { const inn = !spend, nm = inn ? 'الوارد' : 'المنصرف';
+    if (day) { const k = inn ? 'داخل' : 'خارج', f = r => on(r) && r.kind === k; let v = sum((D.systems || []).filter(r => f(r) && (!part || r.sys === part)), r => r.amount);
+      if (!part) v += sum((D.manual || []).filter(f), r => r.amount) + (inn ? 0 : sum(((D.omda || {}).rows || []).filter(r => on(r) && r.kind === 'أخذ'), r => r.amount) + sum(((D.tm || {}).rows || []).filter(on), r => r.amount)); return out(nm + (part ? ' – ' + part : '') + ' ' + dn + ': ' + num(v)); }
+    return out(part ? sumOf(nm + ' – ' + part, src((inn ? 'وارد' : 'منصرف') + ' – ' + part)) : sumOf('إجمالي ' + nm, src('إجمالي ' + nm))); }
+  const A = S.accounts || [], own = p => A.find(x => x.name === 'كاش ' + p);
+  if (who && own(who)) return out('كاش ' + who + ': ' + num(own(who).bal));
+  if (has('كاش')) return out('الكاش في الخزينة: ' + num(S.cash)); if (has('بنك')) return out('رصيد البنك: ' + num(S.bank)); if (has('بطاق')) return out('رصيد البطاقة: ' + num(S.card));
+  return out('إجمالي الخزينة: ' + num(S.total) + '\nكاش: ' + num(S.cash) + '\nبنك: ' + num(S.bank) + '\nبطاقة: ' + num(S.card) + ['طارق', 'محمود'].map(p => own(p) && own(p).bal ? '\nكاش ' + p + ': ' + num(own(p).bal) : '').join('')); }
 const CAR_WORDS = /زيت|ترخيص|تامين|بطاري|عداد/;
 // decides who answers: the cars on the screen, or المالية
-function route(q) { const n = normAr(q) + ' ', money = !CAR_WORDS.test(n) && FIN_WORDS.some(w => n.includes(w)), a = answer(q), T = askTokens(q), open = !!finData, num = /\d{3}/.test(n);
+function route(q) {
+  if (isTrs(q)) return window.finUser === false ? { text: 'المالية غير متاحة لهذا الحساب.' } : trsData ? trsAnswer(q) : window.finUser === true ? { trs: true } : { text: 'افتح الخزينة من صفحة المالية أولاً، ثم أعد السؤال.' };
+  const n = normAr(q) + ' ', money = !CAR_WORDS.test(n) && FIN_WORDS.some(w => n.includes(w)), a = answer(q), T = askTokens(q), open = !!finData, num = /\d{3}/.test(n);
   if (open && !num && T.length) { const b = finPeople(q)[0]; if (b && b.score >= .8 && (money || a.weak || T.length > 1)) return finAnswer(q); }
   if (money || (a.weak && T.length && !num)) { if (!open && window.finUser === false) return money ? { text: 'المالية غير متاحة لهذا الحساب.' } : a; if (!open) return { pin: true, q, text: 'هذا السؤال يحتاج إلى بيانات المالية. اكتب الرقم السري للمالية لأجيبك.' }; const f = finAnswer(q); if (money || f.opts.length) return f; }
   return a; }
 function askShow(a, speak) { const o = $('askout'); o.style.display = 'block'; o.textContent = a.text; o.dataset.fin = a.fin ? 1 : '';
+  if (a.foot) { const d = document.createElement('div'); d.className = 'note'; d.style.margin = '8px 0 0'; d.textContent = a.foot; o.appendChild(d); }
   if (a.opts && a.opts.length) { const d = document.createElement('div'); d.className = 'askopts'; a.opts.forEach(([t, f]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = f; d.appendChild(b); }); o.appendChild(d); }
   if (a.pin) { const f = document.createElement('form'); f.className = 'askpin'; f.autocomplete = 'off'; f.innerHTML = '<input type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-label="الرقم السري للمالية" placeholder="الرقم السري"><button type="submit">فتح</button><div class="note bad"></div>'; o.appendChild(f);
     const [i, b, m] = f.children; f.onsubmit = e => { e.preventDefault(); const p = i.value.trim(); if (!p || b.disabled) return; b.disabled = true; i.blur(); m.textContent = '';
       apiPost({ api: 'finance', pin: p }).then(r => { if (!r.ok) { m.textContent = r.msg || 'تعذّر الفتح'; i.value = ''; b.disabled = false; return; } finPin = p; finData = r.data; askAt = Date.now(); if (f.isConnected) ask(a.alts || a.q, speak); })
         .catch(x => { m.textContent = 'تعذّر الاتصال: ' + x.message; b.disabled = false; }); }; }
-  if (speak && 'speechSynthesis' in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(a.text.replace(/(^|[^\d,])(\d{5})(?![\d,])/g, (m, x, d) => x + d.split('').join(' ')).replace(/(\d),(?=\d{3})/g, '$1').replace(/\n+/g, '. ')); u.lang = 'ar-SA'; speechSynthesis.speak(u); } }
+  if (speak && 'speechSynthesis' in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(a.text.replace(/(^|[^\d,])(\d{5})(?![\d,])/g, (m, x, d) => x + d.split('').join(' ')).replace(/\u200e/g, '').replace(/(^|\s)-(?=\d)/g, '$1ناقص ').replace(/(\d),(?=\d{3})/g, '$1').replace(/\n+/g, '. ')); u.lang = 'ar-SA'; speechSynthesis.speak(u); } }
 // speech gives up to three readings of the same sentence: take the one that has a plate or a known customer name
-function askPick(A) { const n = A.find(x => /\d{3,}/.test(normAr(x))); if (n || !finData) return n || A[0];
+function askPick(A) { const k = A.find(isTrs), n = A.find(x => /\d{3,}/.test(normAr(x))); if (n || k || !finData) return n || k || A[0];
   return A.map((x, i) => [x, ((finPeople(x)[0] || {}).score || 0) - i * .01]).sort((a, b) => b[1] - a[1])[0][0]; }
-let askAt = 0;
+let askAt = 0, trsAt = 0;
 function ask(q, speak) { const A = (Array.isArray(q) ? q : [q]).map(x => x.trim()).filter(Boolean); if (!A.length) return; const s = askPick(A), a = route(s); if (a.pin) a.alts = A;
+  if (window.finUser === true && (a.trs || (isTrs(s) && Date.now() - trsAt > 3e5))) { $('askq').value = s; askNote('لحظة…'); trsAt = Date.now(); apiPost({ api: 'treasury', pin: '*' }).then(x => { if (window.finUser !== true) return; if (!x.ok) { trsAt = 0; return askNote(x.msg || 'تعذّر فتح الخزينة'); } trsData = x.data; ask(A, speak); }).catch(e => { trsAt = 0; askNote('تعذّر الاتصال: ' + e.message); }); return; }
   if (a.pin && window.finUser === true) { $('askq').value = s; askNote('لحظة…'); askAt = Date.now(); apiPost({ api: 'finance', pin: '*' }).then(x => { if (!x.ok) return askNote(x.msg || 'تعذّر فتح المالية'); if (window.finUser !== true) return; finPin = finPin || '*'; finData = x.data; ask(A, speak); }).catch(e => askNote('تعذّر الاتصال: ' + e.message)); return; }
-  if (a.fin && finPin && Date.now() - askAt > 3e5) { askAt = Date.now(); askNote('لحظة…'); const pin = finPin, go = () => { if (finPin === pin) ask(A, speak); else askLock(); };   // fresh amounts, at most every 5 minutes
+  if (a.fin && !isTrs(s) && finPin && Date.now() - askAt > 3e5) { askAt = Date.now(); askNote('لحظة…'); const pin = finPin, go = () => { if (finPin === pin) ask(A, speak); else askLock(); };   // fresh amounts, at most every 5 minutes
     $('askq').value = s; $('askout').dataset.fin = 1; apiPost({ api: 'finance', pin }).then(x => { if (x.ok && finPin === pin) finData = x.data; }).catch(() => { }).then(go); return; }
   $('askq').value = s; askShow(a, speak);
   if (a.plate) setTimeout(() => openCar(a.plate), speak ? 900 : 0); }
