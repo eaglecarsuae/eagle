@@ -97,7 +97,7 @@ header{padding-top:calc(12px + env(safe-area-inset-top))}
 .trs-total span{display:block;font-size:13px;color:var(--dim)}.trs-total b{display:block;font-size:30px;color:var(--gold);margin:4px 0}
 .trs-total small,.fsum small{display:block;font-size:10px;color:var(--dim);margin-top:2px}
 .warnbox{background:#3a3112;border:1px solid var(--warn);color:#ffe7a8;border-radius:12px;padding:9px 12px;font-size:13px}
-body.nofin nav [data-v=fin],body.finfree #flock,body.finfree #tlock{display:none}
+body.nofin nav [data-v=fin],body.notrs .ftile.trs,body.finfree #flock,body.finfree #tlock{display:none}
 .ask{display:flex;gap:8px}.ask input{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:14px;padding:12px 14px;font:inherit}
 .ask button{width:48px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--gold);display:flex;align-items:center;justify-content:center;padding:0;flex:none}
 .ask button.rec{background:var(--bad);border-color:var(--bad);color:#fff}
@@ -380,18 +380,19 @@ const dropLast = () => { try { localStorage.removeItem(LAST); } catch (e) { } };
 function showLast() {
   try { const s = JSON.parse(localStorage.getItem(LAST) || 'null');
     if (!s || !getCode() || Date.now() - s.at > 864e5) return;
-    setFin(s.d.fin); if (s.d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + s.d.user;
+    setFin(s.d.fin, s.d.trs); if (s.d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + s.d.user;
     render(Object.assign({}, s.d, { cached: true })); } catch (e) { }
 }
 // who may see المالية: true = opens without a PIN, false = hidden, undefined = older server (asks for the PIN), null = signed out
-function setFin(v) { window.finUser = v; if (typeof finAccess === 'function') finAccess(); }
+// the الخزينة inside it has its own permission (t); an older server sends none, so it follows المالية
+function setFin(v, t) { window.finUser = v; window.trsUser = t === undefined ? v : t; if (typeof finAccess === 'function') finAccess(); }
 function showLogin(msg) { dropLast(); setFin(null); $('login').classList.add('on'); $('lmsg').textContent = msg && getCode() ? msg : ''; }
 let pwaBusy = false;
 function pwaLoad() {
   if (!getCode()) { showLogin(); return; }
   if (pwaBusy) return; pwaBusy = true;
   apiPost({ api: 'data' }).then(d => { $('login').classList.remove('on');
-      setFin(d.fin); if (d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + d.user; render(d); pushCard(d);
+      setFin(d.fin, d.trs); if (d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + d.user; render(d); pushCard(d);
       if (!d.error) try { localStorage.setItem(LAST, JSON.stringify({ at: Date.now(), d: d })); } catch (e) { } })
     .catch(e => { if ($('login').classList.contains('on')) return; render({ error: 'تعذّر الاتصال بالإنترنت، ستتم المحاولة مرة أخرى' }); })
     .finally(() => { pwaBusy = false; });
@@ -469,7 +470,8 @@ function finPaint(html) {
 // people allowed by the server never see a PIN form: only «loading» or the error with a retry button
 const finWait = (msg, again) => { $('fin').innerHTML = '<div class="card"><div class="note" style="margin:0">' + esc(msg || 'جارٍ التحميل…') + '</div>' + (msg ? '<button class="btn" id="finagain">إعادة المحاولة</button>' : '') + '</div>'; if (msg) $('finagain').onclick = again; };
 function finAccess() {
-  const v = window.finUser; document.body.classList.toggle('nofin', v === false); document.body.classList.toggle('finfree', v === true);
+  const v = window.finUser; document.body.classList.toggle('nofin', v === false); document.body.classList.toggle('notrs', window.trsUser === false);
+  if (window.trsUser === false) { trsPin = ''; trsData = null; if (finView.startsWith('trs')) { finView = 'home'; if (finData) finDraw(); } } document.body.classList.toggle('finfree', v === true);
   if (v === true) { finPin = finPin || '*'; trsPin = trsPin || '*'; return; }
   if (v === undefined && finPin !== '*') return;
   finPin = ''; finData = null; trsPin = ''; trsData = null; finView = 'home'; finLocked();
@@ -512,7 +514,7 @@ function finDraw() {
   const openLiens = LI.filter(l => String(l.status || '').includes('لم يُفك'));
   const months = (M.rows || []).filter(r => r.m !== 'الإجمالي'), yearTot = (M.rows || []).find(r => r.m === 'الإجمالي') || {};
   const cars = PR.rows || [], started = cars.some(c => (c.months || 0) > 0);
-  if (finView.startsWith('trs')) return trsDraw();
+  if (finView.startsWith('trs')) { if (window.trsUser !== false) return trsDraw(); finView = 'home'; }
   if (finView === 'league') return leagueDraw();
   if (finView === 'home') {
     $('fin').innerHTML = finHead('') + (openLiens.length ? `<div class="stale" id="flien" style="cursor:pointer">🏦 سيارات سُدّدت أقساطها ولم يُفك رهنها بعد: ${openLiens.map(l => esc(l.plate)).join('، ')}</div>` : '') + `<div class="fin-tiles">
@@ -616,7 +618,7 @@ function trsLocked(msg) {
 }
 function trsFetch(pin) {
   if ($('trsmsg')) { $('trsmsg').className = 'note'; $('trsmsg').textContent = 'جارٍ التحميل…'; }
-  apiPost({ api: 'treasury', pin: pin }).then(r => { if (window.finUser === null || window.finUser === false) return;
+  apiPost({ api: 'treasury', pin: pin }).then(r => { if (window.finUser === null || window.finUser === false || window.trsUser === false) return;
     if (!r.ok) { trsPin = ''; trsData = null; if (finView.startsWith('trs')) { finView = 'trs'; trsLocked(r.msg); } return; }
     trsPin = pin; trsData = r.data; if (finView.startsWith('trs')) trsDraw();
   }).catch(e => { if (!trsData && finView.startsWith('trs')) trsLocked('تعذّر الاتصال: ' + e.message); });
@@ -880,7 +882,7 @@ function trsAnswer(q) { const D = trsData, S = D.summary || {}, n = normAr(q) + 
 const CAR_WORDS = /زيت|ترخيص|تامين|بطاري|عداد/;
 // decides who answers: the cars on the screen, or المالية
 function route(q) {
-  if (isTrs(q)) return window.finUser === false ? { text: 'المالية غير متاحة لهذا الحساب.' } : trsData ? trsAnswer(q) : window.finUser === true ? { trs: true } : { text: 'افتح الخزينة من صفحة المالية أولاً، ثم أعد السؤال.' };
+  if (isTrs(q)) return window.finUser === false ? { text: 'المالية غير متاحة لهذا الحساب.' } : window.trsUser === false ? { text: 'الخزينة غير متاحة لهذا الحساب.' } : trsData ? trsAnswer(q) : window.finUser === true ? { trs: true } : { text: 'افتح الخزينة من صفحة المالية أولاً، ثم أعد السؤال.' };
   const n = normAr(q) + ' ', money = !CAR_WORDS.test(n) && FIN_WORDS.some(w => n.includes(w)), a = answer(q), T = askTokens(q), open = !!finData, num = /\d{3}/.test(n);
   if (open && !num && T.length) { const b = finPeople(q)[0]; if (b && b.score >= .8 && (money || a.weak || T.length > 1)) return finAnswer(q); }
   if (money || (a.weak && T.length && !num)) { if (!open && window.finUser === false) return money ? { text: 'المالية غير متاحة لهذا الحساب.' } : a; if (!open) return { pin: true, q, text: 'هذا السؤال يحتاج إلى بيانات المالية. اكتب الرقم السري للمالية لأجيبك.' }; const f = finAnswer(q); if (money || f.opts.length) return f; }
@@ -898,7 +900,7 @@ function askPick(A) { const k = A.find(isTrs), n = A.find(x => /\d{3,}/.test(nor
   return A.map((x, i) => [x, ((finPeople(x)[0] || {}).score || 0) - i * .01]).sort((a, b) => b[1] - a[1])[0][0]; }
 let askAt = 0, trsAt = 0;
 function ask(q, speak) { const A = (Array.isArray(q) ? q : [q]).map(x => x.trim()).filter(Boolean); if (!A.length) return; const s = askPick(A), a = route(s); if (a.pin) a.alts = A;
-  if (window.finUser === true && (a.trs || (isTrs(s) && Date.now() - trsAt > 3e5))) { $('askq').value = s; askNote('لحظة…'); trsAt = Date.now(); apiPost({ api: 'treasury', pin: '*' }).then(x => { if (window.finUser !== true) return; if (!x.ok) { trsAt = 0; return askNote(x.msg || 'تعذّر فتح الخزينة'); } trsData = x.data; ask(A, speak); }).catch(e => { trsAt = 0; askNote('تعذّر الاتصال: ' + e.message); }); return; }
+  if (window.finUser === true && window.trsUser !== false && (a.trs || (isTrs(s) && Date.now() - trsAt > 3e5))) { $('askq').value = s; askNote('لحظة…'); trsAt = Date.now(); apiPost({ api: 'treasury', pin: '*' }).then(x => { if (window.finUser !== true || window.trsUser === false) return; if (!x.ok) { trsAt = 0; return askNote(x.msg || 'تعذّر فتح الخزينة'); } trsData = x.data; ask(A, speak); }).catch(e => { trsAt = 0; askNote('تعذّر الاتصال: ' + e.message); }); return; }
   if (a.pin && window.finUser === true) { $('askq').value = s; askNote('لحظة…'); askAt = Date.now(); apiPost({ api: 'finance', pin: '*' }).then(x => { if (!x.ok) return askNote(x.msg || 'تعذّر فتح المالية'); if (window.finUser !== true) return; finPin = finPin || '*'; finData = x.data; ask(A, speak); }).catch(e => askNote('تعذّر الاتصال: ' + e.message)); return; }
   if (a.fin && !isTrs(s) && finPin && Date.now() - askAt > 3e5) { askAt = Date.now(); askNote('لحظة…'); const pin = finPin, go = () => { if (finPin === pin) ask(A, speak); else askLock(); };   // fresh amounts, at most every 5 minutes
     $('askq').value = s; $('askout').dataset.fin = 1; apiPost({ api: 'finance', pin }).then(x => { if (x.ok && finPin === pin) finData = x.data; }).catch(() => { }).then(go); return; }
