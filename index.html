@@ -113,6 +113,8 @@ body .rp input[type=range]{width:100%;height:34px;margin:4px 0 0;accent-color:#d
 .rk{width:30px;flex:none;text-align:center;font-weight:700;font-size:17px;color:var(--gold)}
 #lgm{margin:10px 0}#lgm+.fsum{margin-bottom:10px}
 .bar{height:5px;border-radius:3px;background:var(--line);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}
+.askopts{display:flex;flex-direction:column;gap:7px;margin-top:10px}.askopts button{background:#222834;border:1px solid var(--line);color:var(--gold);border-radius:12px;padding:11px;font:700 14px Tahoma;text-align:right}
+.askpin{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.askpin input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:11px;font:16px Tahoma;text-align:center}.askpin button{background:var(--gold);border:0;color:#1a1405;border-radius:12px;padding:0 20px;font:700 14px Tahoma}.askpin .note{width:100%;margin:0}
 </style>
 </head>
 <body class="priv">
@@ -131,7 +133,7 @@ body .rp input[type=range]{width:100%;height:34px;margin:4px 0 0;accent-color:#d
     <div class="kpi"><b class="sec" id="k3">0</b>متاحة</div>
     <div class="kpi"><b class="sec" id="k4">0</b>تتحرك</div>
   </div>
-  <form class="ask" id="ask" action="#" autocomplete="off"><input id="askq" enterkeyhint="go" placeholder="اسأل النسر: أين 62378؟"><button type="button" id="askmic" aria-label="اسأل بالصوت"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M8 21h8M12 17v4"/></svg></button></form>
+  <form class="ask" id="ask" action="#" autocomplete="off"><input id="askq" enterkeyhint="go" placeholder="اسأل عن سيارة أو زبون"><button type="button" id="askmic" aria-label="اسأل بالصوت"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M8 21h8M12 17v4"/></svg></button></form>
   <div class="card" id="askout"></div>
   <div id="map"></div>
   <div class="card" id="pushbox" style="display:none"><h2>🔔 الإشعارات</h2><div class="mid">تنبيه على هاتفك بالسيارات المتأخرة والعائدة اليوم، والترخيص والتأمين والبطارية والزيت.</div><button class="btn" id="pushgo">تفعيل الإشعارات</button><div class="note" id="pushmsg"></div></div>
@@ -458,6 +460,7 @@ function finPaint(html) {
   root.innerHTML = html;
 }
 function finLocked(msg) {
+  if (typeof askLock === 'function') askLock();
   // a real <form>, so the keyboard's «ذهاب / Go» key submits it on every Android keyboard
   $('fin').innerHTML = `<form class="card" id="finform" action="#" autocomplete="off"><h2>المالية <small>محمية برقم سري</small></h2>
     <div class="pin" style="margin-top:0">الرقم السري للمالية<input id="finpin" type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off"></div>
@@ -773,13 +776,91 @@ function answer(q0) {   // returns { text, plate }
   if (has('مؤجر', 'ماجر', 'موجر')) return list('السيارات المؤجرة', P(cars.filter(c => c.rented)));
   if (has('زيت')) return list('تحتاج إلى زيت قريباً', cars.filter(c => c.oil != null && c.oil < 1000).map(c => c.plate));
   for (const [k, w, nm] of [['reg', 'ترخيص', 'الترخيص'], ['ins', 'تامين', 'التأمين'], ['bat', 'بطاري', 'ضمان البطارية']]) if (has(w)) return list(nm + ' منتهٍ أو ينتهي خلال 30 يوماً', cars.filter(c => c[k] != null && c[k] <= 30).map(c => c.plate + ' (' + leftTxt(c[k]) + ')'));
-  if (has('كم سياره', 'كام', 'عدد', 'اسطول')) return { text: 'الأسطول ' + cars.length + ' سيارة: ' + cars.filter(c => c.rented).length + ' مؤجرة، و' + cars.filter(c => c.status === 'متاحة').length + ' متاحة، و' + cars.filter(c => c.spd > 0).length + ' تتحرك الآن.' };
-  return { text: 'لم أفهم السؤال. جرّب مثلاً:\nأين 62378؟\nمن المتأخر؟\nما السيارات المتاحة؟\nكم باقٍ على زيت 81096؟' };
+  if (has('كم سياره', 'كام', 'عدد', 'اسطول')) return { weak: true, text: 'الأسطول ' + cars.length + ' سيارة: ' + cars.filter(c => c.rented).length + ' مؤجرة، و' + cars.filter(c => c.status === 'متاحة').length + ' متاحة، و' + cars.filter(c => c.spd > 0).length + ' تتحرك الآن.' };
+  return { weak: true, text: 'لم أفهم السؤال. جرّب مثلاً:\nأين 62378؟\nمن المتأخر؟\nما السيارات المتاحة؟\nكم باقٍ على زيت 81096؟\nمحمد أحمد عليه كم؟\nكم حصّلنا اليوم؟' };
 }
-function ask(q, speak) { q = q.trim(); if (!q) return; const a = answer(q), o = $('askout');
-  o.style.display = 'block'; o.textContent = a.text; $('askq').value = q;
-  if (speak && 'speechSynthesis' in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(a.text.replace(/\d{5}/g, d => d.split('').join(' ')).replace(/\n/g, '. ')); u.lang = 'ar-SA'; speechSynthesis.speak(u); }
+// ---- money questions: answered from finData, so only after the المالية PIN was entered (the الخزينة is never used here) ----
+const FIN_WORDS = ['عليه', 'عليها', 'عليهم', 'عليا', 'فلوس', 'حساب', 'مديون', 'ديون', 'دين ', 'دفع', 'سدد', 'سداد', 'تسديد', 'مستحق', 'قضي', 'قضاي', 'مخالف', 'حصل', 'تحصيل', 'قبض', 'رصيد', 'متعثر', 'المبلغ', 'درهم', 'ماليه'];
+const ASK_STOP = new Set(('كام كم مين من ما ماذا هو هي هل ايه اي انهي علي عن في فين اين وين مع له ليه لي عنده عليه عليها عليهم عليا باقي باق فاضل لسه فلوس فلوسه حساب حسابه مبلغ المبلغ درهم دفع دفعه دفعات دافع يدفع سدد سداد يسدد اخر امتي متي مستحق المستحق ديون الديون دين مديون مديونيه مديونيات المديونيات المديونين رصيد رصيده قضيه قضيته قضايا القضايا مخالفه مخالفات المخالفات مخالفاته حصل حصلنا تحصيل التحصيل قبض قبضنا متعثر متعثره المتعثره متاخر المتاخرين اليوم النهارده النهارده انهارده امبارح امس الشهر شهر ده دا دي هذا هذه يا نسر النسر قولي قول هات اعرض عايز اعرف ممكن لو سمحت زبون الزبون عميل العميل مستاجر المستاجر اسم اسمه الاستاذ استاذ السيد اكتر اكثر اكبر اعلي واحد ناس الناس اجمالي الاجمالي مجموع كل كله و عقد عقده سياره السياره سيارات السيارات عربيه العربيه عربيات العربيات عندنا عندي احنا عدد اسطول الاسطول ماليه الماليه شغاله موجوده دلوقتي الان حاليا غير مدفوعه المدفوعه').split(' '));
+const nmAr = s => normAr(s).replace(/(^|\s)عبد\s+ال/g, '$1عبدال').replace(/(^|\s)(ابو|ام|بن)\s+/g, '$1$2').replace(/[^ء-يa-zA-Z\s]/g, ' ').replace(/\s+/g, ' ').trim();
+// letters that speech recognition mixes up are treated as the same letter
+const fold = w => w.replace(/^ال(?=...)/, '').replace(/[ضظ]/g, 'د').replace(/[ذز]/g, 'ز').replace(/[صث]/g, 'س').replace(/ط/g, 'ت').replace(/[ؤئء]/g, '').replace(/ق/g, 'ك').replace(/ه$/, 'ا');
+function lev(a, b) { let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const r = [i]; for (let j = 1; j <= b.length; j++) r[j] = Math.min(p[j] + 1, r[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = r; } return p[b.length]; }
+const simW = (a, b) => { if (a === b) return 1; a = fold(a); b = fold(b); return a === b ? .97 : a.length < 3 || b.length < 3 ? 0 : 1 - lev(a, b) / Math.max(a.length, b.length); };
+const askTokens = q => nmAr(q).split(' ').filter(w => w.length > 1 && !ASK_STOP.has(w));
+function finRows() { const D = finData, B = D.bad || {}, C = D.cases || {}, k = (a, t, f) => (a || []).map(x => Object.assign({ _k: t }, f && f(x), x));
+  return [].concat(k(D.active, 'active', x => ({ due: (x.rem || 0) + (x.prev || 0) })), k((D.debts || {}).rows, 'debts'), k(B.a, 'bad-a'), k(B.b, 'bad-b'), k(C.a, 'case-a'), k(C.b, 'case-b'), k((D.fines || {}).rows, 'fine')); }
+// «علي» and «السيد» are question words and also names: tried as part of the name first
+const nameTokens = q => { const W = nmAr(q).split(' '), T = W.filter(w => w === 'علي' || w === 'السيد' || (w.length > 1 && !ASK_STOP.has(w))); return T.length > 1 || /^علي (عليه|حساب)/.test(nmAr(q)) ? T : []; };
+function finPeople(q) { const a = finMatch(nameTokens(q)), b = finMatch(askTokens(q)); 
+  if (a.length && b.length && /^علي /.test(nmAr(q)) && a[0].score >= .8 && b[0].score >= .8 && (a[0].key !== b[0].key || b.filter(g => g.score > b[0].score - .08 && g.full).length > 1)) {   // «على محمد» or «علي محمد»? never guess: let the user choose
+    const m = a.filter(g => g.score >= .8).concat(b.filter(g => g.score >= .8)).filter((g, i, x) => x.findIndex(y => y.key === g.key) === i); m.forEach(g => { g.score = 1; g.n = 1; }); return m; }
+  return a.length && (!b.length || a[0].score >= .8) ? a : b; }
+function finMatch(T) {   // best matching customers for the words of the question
+  if (!T.length) return []; T = [...new Set(T)]; const G = {};
+  for (const r of finRows()) { const n = nmAr(r.name || ''); if (n) (G[n] = G[n] || { key: n, name: r.name, rows: [] }).rows.push(r); }
+  return Object.values(G).map(g => { const N = g.key.split(' '), s = T.map(t => Math.max(...N.map(w => simW(t, w)))); g.hit = s.filter(x => x >= .66).length; g.score = s.reduce((a, x) => a + (x >= .66 ? x : 0), 0) / T.length; g.full = N.every(w => T.some(t => simW(t, w) >= .66)); g.n = T.length; return g; })
+    .filter(g => g.hit).sort((a, b) => b.score - a.score || b.full - a.full || b.rows.length - a.rows.length); }
+const owing = n => typeof n !== 'number' ? 'غير مسجّل' : Math.round(n) > 0 ? money(n).replace(' د', ' درهم') : Math.round(n) < 0 ? 'له ' + money(-n).replace(' د', ' درهم') : 'لا شيء';
+const aed = n => money(n || 0).replace(' د', ' درهم');
+function finPerson(g) { const L = [], open = [], f = g.rows.filter(r => r._k === 'fine' && r.status === 'لم يتم الدفع');
+  for (const r of g.rows) { let t = '';
+    if (r._k === 'active') t = 'عقد مفتوح ' + (r.no || '') + '، السيارة ' + (r.plate || '—') + '\nالمستحق: ' + owing(r.due) + (r.prev ? ' (منها رصيد سابق ' + aed(r.prev) + ')' : '') + '\nآخر دفعة: ' + (r.last || 'لا توجد');
+    else if (r._k === 'debts') t = 'مديونية عقد مغلق ' + (r.no || '') + '، السيارة ' + (r.plate || '—') + '\nالمتبقي: ' + owing(r.rem) + '\nآخر دفعة: ' + (r.last || 'لا توجد');
+    else if (r._k === 'bad-a') t = 'دين متعثر، عقد ' + (r.no || '—') + '\nالمتبقي: ' + owing(r.rem) + '\nآخر دفعة: ' + (r.last || 'لا توجد');
+    else if (r._k === 'bad-b') t = 'دين ورقي قديم' + (r.status ? ' (' + r.status + ')' : '') + '\nالمبلغ: ' + owing(r.amount);
+    else if (r._k === 'case-a') t = 'ملف عند المحامي، عقد ' + (r.no || '—') + '\nالمتبقي: ' + owing(r.rem);
+    else if (r._k === 'case-b') t = 'قضية' + (r.status ? ' (' + r.status + ')' : '') + '\nالمتبقي: ' + owing(r.rem);
+    if (t) { L.push(t); open.push([r, ({ active: 'تفاصيل العقد', debts: 'تفاصيل المديونية', 'bad-a': 'تفاصيل الدين', 'bad-b': 'تفاصيل الدين', 'case-a': 'تفاصيل الملف', 'case-b': 'تفاصيل القضية' })[r._k] + (r.no ? ' ' + r.no : '')]); } }
+  if (f.length) L.push('مخالفات غير مدفوعة: ' + f.length + '، بمبلغ ' + aed(sum(f, x => x.amount)));
+  if (!L.length) L.push('لا يوجد عليه مبلغ مسجّل في المالية.');
+  return { fin: true, text: g.name + '\n' + L.join('\n\n'), opts: open.slice(0, 6).map(([r, t]) => [t, () => finDetail(r)]) }; }
+function finAnswer(q0) {   // null = not a money question
+  const q = normAr(q0) + ' ', has = (...w) => w.some(x => q.includes(x)), D = finData, A = finRows(), act = A.filter(r => r._k === 'active'), ans = (text, rows) => ({ fin: true, text, opts: (rows || []).map(r => [r.name + ' · ' + aed(r._k === 'active' ? r.due : r.rem), () => finDetail(r)]) });
+  const num = (q.match(/\d{3,6}/) || [''])[0];
+  if (num) { const M = A.filter(r => String(r.no || '') === num || String(r.plate || '').endsWith(num));
+    if (has('مخالف')) { const f = M.filter(r => r._k === 'fine' && r.status === 'لم يتم الدفع'); return ans('السيارة ' + num + ': ' + (f.length ? 'مخالفات غير مدفوعة: ' + f.length + '، بمبلغ ' + aed(sum(f, x => x.amount)) : 'لا توجد مخالفات غير مدفوعة') + '.'); }
+    const r = M.find(x => x._k === 'active') || M.find(x => x._k !== 'fine' && String(x.no) === num); if (!r) return ans('لا يوجد عقد مفتوح برقم ' + num + '.');
+    return finPerson({ name: r.name, rows: [r] }); }
+  const P = finPeople(q0), T = askTokens(q0);
+  if (P.length) { const b = P[0], near = P.filter(g => g.score > b.score - .08 && (b.n === 1 || g.full >= b.full)), sure = b.score >= .8 && near.length === 1;
+    const owes = b.rows.some(r => r._k !== 'fine' || r.status === 'لم يتم الدفع');   // a name with nothing on it never hides a longer name that has
+    if (sure && (owes || P.filter(g => g.score >= .8).length === 1)) return finPerson(b);
+    if (b.score >= .4) { const C = P.filter(g => g.score > b.score - .25).slice(0, 6); return { fin: true, text: C.length > 1 ? 'وجدت أكثر من اسم قريب، اختر الاسم:' : 'هل تقصد هذا الاسم؟', opts: C.map(g => [g.name, () => askShow(finPerson(g))]) }; } }
+  if (T.length && !has('حصل', 'تحصيل', 'قبض', 'اكتر', 'اكثر', 'اكبر', 'اعلي', 'اجمالي', 'مجموع')) return ans('لم أجد «' + T.join(' ') + '» في أسماء المالية. جرّب كتابة الاسم.');
+  if (has('حصل', 'تحصيل', 'قبض')) { const t = todayStr(), y = new Date(t + 'T12:00:00'); y.setDate(y.getDate() - 1); const yd = y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0');
+    const [d, nm] = has('شهر') ? [t.slice(0, 7), 'هذا الشهر'] : has('امبارح', 'امس') ? [yd, 'أمس'] : [t, 'اليوم'], R = (D.payments || []).filter(p => String(p.date).startsWith(d));
+    return ans('صافي التحصيل ' + nm + ': ' + aed(sum(R, p => p.kind === 'صرف' ? -(p.amount || 0) : p.amount)) + '\nعدد الحركات: ' + R.length); }
+  if (has('مخالف')) { const f = A.filter(r => r._k === 'fine' && r.status === 'لم يتم الدفع'); return ans('مخالفات غير مدفوعة: ' + f.length + '\nالمبلغ: ' + aed(sum(f, x => x.amount))); }
+  if (has('قضي', 'قضاي')) { const c = A.filter(r => /^case/.test(r._k)); return ans('ملفات القضايا: ' + c.length + '\nقيد النظر: ' + c.filter(r => r.status === 'قيد النظر').length + '\nالمتبقي: ' + aed(sum(c, x => x.rem))); }
+  if (has('متعثر')) { const a = A.filter(r => r._k === 'bad-a'), b = A.filter(r => r._k === 'bad-b'); return ans('الديون المتعثرة: ' + (a.length + b.length) + '\nالمبلغ: ' + aed(sum(a, x => x.rem) + sum(b, x => x.counted))); }
+  if (has('مديوني')) { const d = A.filter(r => r._k === 'debts').sort((a, b) => (b.rem || 0) - (a.rem || 0)); return ans('مديونيات العقود المغلقة: ' + d.length + '\nالمبلغ: ' + aed((D.debts || {}).total) + '\nالأعلى:', d.slice(0, 5)); }
+  const top = act.filter(r => r.due > 0).sort((a, b) => b.due - a.due);
+  return ans('المستحق على العقود المفتوحة: ' + aed(sum(top, r => r.due)) + '\nمديونيات العقود المغلقة: ' + aed((D.debts || {}).total) + '\nالأعلى في العقود المفتوحة:', top.slice(0, 5)); }
+const CAR_WORDS = /زيت|ترخيص|تامين|بطاري|عداد/;
+// decides who answers: the cars on the screen, or المالية
+function route(q) { const n = normAr(q) + ' ', money = !CAR_WORDS.test(n) && FIN_WORDS.some(w => n.includes(w)), a = answer(q), T = askTokens(q), open = !!finData, num = /\d{3}/.test(n);
+  if (open && !num && T.length) { const b = finPeople(q)[0]; if (b && b.score >= .8 && (money || a.weak || T.length > 1)) return finAnswer(q); }
+  if (money || (a.weak && T.length && !num)) { if (!open) return { pin: true, q, text: 'هذا السؤال يحتاج إلى بيانات المالية. اكتب الرقم السري للمالية لأجيبك.' }; const f = finAnswer(q); if (money || f.opts.length) return f; }
+  return a; }
+function askShow(a, speak) { const o = $('askout'); o.style.display = 'block'; o.textContent = a.text; o.dataset.fin = a.fin ? 1 : '';
+  if (a.opts && a.opts.length) { const d = document.createElement('div'); d.className = 'askopts'; a.opts.forEach(([t, f]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = f; d.appendChild(b); }); o.appendChild(d); }
+  if (a.pin) { const f = document.createElement('form'); f.className = 'askpin'; f.autocomplete = 'off'; f.innerHTML = '<input type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-label="الرقم السري للمالية" placeholder="الرقم السري"><button type="submit">فتح</button><div class="note bad"></div>'; o.appendChild(f);
+    const [i, b, m] = f.children; f.onsubmit = e => { e.preventDefault(); const p = i.value.trim(); if (!p || b.disabled) return; b.disabled = true; i.blur(); m.textContent = '';
+      apiPost({ api: 'finance', pin: p }).then(r => { if (!r.ok) { m.textContent = r.msg || 'تعذّر الفتح'; i.value = ''; b.disabled = false; return; } finPin = p; finData = r.data; askAt = Date.now(); if (f.isConnected) ask(a.alts || a.q, speak); })
+        .catch(x => { m.textContent = 'تعذّر الاتصال: ' + x.message; b.disabled = false; }); }; }
+  if (speak && 'speechSynthesis' in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(a.text.replace(/(^|[^\d,])(\d{5})(?![\d,])/g, (m, x, d) => x + d.split('').join(' ')).replace(/(\d),(?=\d{3})/g, '$1').replace(/\n+/g, '. ')); u.lang = 'ar-SA'; speechSynthesis.speak(u); } }
+// speech gives up to three readings of the same sentence: take the one that has a plate or a known customer name
+function askPick(A) { const n = A.find(x => /\d{3,}/.test(normAr(x))); if (n || !finData) return n || A[0];
+  return A.map((x, i) => [x, ((finPeople(x)[0] || {}).score || 0) - i * .01]).sort((a, b) => b[1] - a[1])[0][0]; }
+let askAt = 0;
+function ask(q, speak) { const A = (Array.isArray(q) ? q : [q]).map(x => x.trim()).filter(Boolean); if (!A.length) return; const s = askPick(A), a = route(s); if (a.pin) a.alts = A;
+  if (a.fin && finPin && Date.now() - askAt > 3e5) { askAt = Date.now(); askNote('لحظة…'); const pin = finPin, go = () => { if (finPin === pin) ask(A, speak); else askLock(); };   // fresh amounts, at most every 5 minutes
+    $('askq').value = s; $('askout').dataset.fin = 1; apiPost({ api: 'finance', pin }).then(x => { if (x.ok && finPin === pin) finData = x.data; }).catch(() => { }).then(go); return; }
+  $('askq').value = s; askShow(a, speak);
   if (a.plate) setTimeout(() => openCar(a.plate), speak ? 900 : 0); }
+// when المالية locks (button, or 10 minutes in the background) its answers leave the screen too
+function askLock() { const o = $('askout'); if (o.dataset.fin) { o.textContent = ''; o.style.display = 'none'; o.dataset.fin = ''; if ('speechSynthesis' in window) speechSynthesis.cancel(); } }
 $('ask').onsubmit = e => { e.preventDefault(); $('askq').blur(); ask($('askq').value); };
 $('askq').oninput = () => { if (!$('askq').value) $('askout').style.display = 'none'; };
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
@@ -788,7 +869,7 @@ if (!SR) $('askmic').style.display = 'none';
 $('askmic').onclick = () => { if (rec) { rec.stop(); return; }
   const r = rec = new SR(); let heard = false; r.lang = 'ar-EG'; r.interimResults = false; r.maxAlternatives = 3;
   const end = () => { if (rec === r) rec = null; $('askmic').classList.remove('rec'); };
-  r.onresult = e => { heard = true; const alt = [...e.results[0]].map(x => x.transcript); ask(alt.find(x => /\d{3,}/.test(normAr(x))) || alt[0], true); };
+  r.onresult = e => { heard = true; const alt = [...e.results[0]].map(x => x.transcript); ask(alt, true); };
   r.onerror = e => { heard = true; askNote(/not-allowed|service/.test(e.error) ? 'الميكروفون غير مسموح به. اسمح به من إعدادات الهاتف، أو اكتب السؤال.' : e.error === 'network' ? 'تعذّر الاتصال بخدمة الصوت. اكتب السؤال.' : 'لم أسمع شيئاً، حاول مرة أخرى.'); };
   r.onend = () => { if (!heard) askNote('لم أسمع شيئاً، حاول مرة أخرى.'); end(); };
   try { r.start(); $('askmic').classList.add('rec'); askNote('أستمع إليك…'); } catch (e) { end(); askNote('تعذّر تشغيل الميكروفون. اكتب السؤال.'); } };
