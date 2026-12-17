@@ -219,6 +219,8 @@ function setH(id, h) { const e = $(id); if (e._h !== h) { e._h = h; e.innerHTML 
 // UAE mobile → international form for WhatsApp (05x…, 5x…, 9715x…)
 const waNum = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2);
   if (d.startsWith('0')) d = d.slice(1); if (/^5\d{8}$/.test(d)) d = '971' + d; return /^9715\d{8}$/.test(d) ? d : ''; };
+// number as dialled inside the UAE: always 05x… (Excel drops the leading zero of numeric cells)
+const dialNum = p => { const n = waNum(p); return n ? '0' + n.slice(3) : String(p || '').replace(/[^\d+]/g, ''); };
 // opens the chat with a ready message; the person presses send
 function carWa(c) { const n = waNum(c.phone); if (!n || !c.renter) return '';
   const body = c.ret != null && c.ret < 0 ? `نودّ تذكيركم بأن موعد إرجاع السيارة رقم ${c.plate} كان بتاريخ ${c.expected}.\nنرجو إرجاع السيارة أو التواصل معنا لتمديد العقد.`
@@ -326,7 +328,7 @@ function openCar(p, refresh) { const c = cars.find(x => x.plate === p); if (!c) 
   <div class="kv"><span>الزيت المتبقي</span><span style="color:${c.oil != null && c.oil < 500 ? 'var(--bad)' : 'inherit'}">${c.oil == null ? '—' : c.oil.toLocaleString('en') + ' كم'}</span></div>
   <div class="kv"><span>الترخيص</span><span>${dd(c.reg)}</span></div><div class="kv"><span>التأمين</span><span>${dd(c.ins)}</span></div>
   <div class="kv"><span>ضمان البطارية</span><span>${dd(c.bat)}</span></div><div class="kv"><span>آخر إشارة</span><span>${c.t}</span></div>
-  ${c.phone ? `<div class="acts">${carWa(c) ? `<a class="btn" style="background:#25d366;color:#06240f" href="${carWa(c)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}<a class="btn" style="background:#222834;color:var(--txt)" href="tel:${waNum(c.phone) ? '+' + waNum(c.phone) : String(c.phone).replace(/[^\d+]/g, '')}">📞 اتصال</a></div>` : ''}
+  ${c.phone ? `<div class="acts">${carWa(c) ? `<a class="btn" style="background:#25d366;color:#06240f" href="${carWa(c)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}<a class="btn" style="background:#222834;color:var(--txt)" href="tel:${dialNum(c.phone)}">📞 اتصال</a></div>` : ''}
   <a class="btn" href="https://maps.google.com/?q=${c.lat},${c.lng}" target="_blank" rel="noopener">📍 عرض الموقع على خرائط Google</a>
   ${canEng ? `<div class="eng"><button class="ebtn kill" data-a="kill" ${c.spd > 0 ? 'disabled' : ''}>⛔ فصل المحرك</button><button class="ebtn res" data-a="resume">✅ إعادة التشغيل</button></div>` : ''}
   ${canEng && c.spd > 0 ?'<div class="note">لا يمكن فصل المحرك أثناء حركة السيارة</div>' : ''}
@@ -516,7 +518,7 @@ const wa = (x, amt) => { const n = waNum(x.phone); if (!n || !(typeof amt === 'n
 const todayStr = () => { const t = new Date(); return new Date(t - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const pct = v => typeof v === 'number' ? Math.round(v * 100) + '%' : esc(v);
 let finDay = '';
-const tel = p =>p ? `<a class="btn" href="tel:${esc(String(p).replace(/\s/g, ''))}">📞 اتصال ${esc(p)}</a>` : '';
+const tel = p =>p ? `<a class="btn" href="tel:${esc(dialNum(p))}">📞 اتصال ${esc(dialNum(p))}</a>` : '';
 
 // redraw around the search box while the user types in it, so the keyboard never drops
 function finPaint(html) {
