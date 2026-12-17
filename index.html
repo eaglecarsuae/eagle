@@ -565,6 +565,8 @@ function finFetch(pin) {
 }
 function finOpen() { if (window.finUser === false) return; if (window.finUser === true) { finPin = finPin || '*'; if (!finData) finWait(); } if (finPin) finFetch(finPin); else finLocked(); }
 
+const kmT = n => Math.round(n).toLocaleString('en') + ' كم';
+const kmLine = x => x.km == null ? '' : x.km_over > 0 ? `<div style="color:var(--bad);font-weight:700">⚠️ قطعت ${kmT(x.km)} · تجاوز المسموح بـ ${kmT(x.km_over)} (${money(x.km_fee)})</div>` : `<div>قطعت ${kmT(x.km)}${x.km_free ? ' من ' + kmT(x.km_free) : ''}</div>`;
 function finHead(title) {
   const age = ageOf(finData.generated);
   const warn = age != null && age > 30 ? `<div class="stale">⚠️ آخر تحديث من الإكسل منذ ${age > 120 ? Math.round(age / 60) + ' ساعة' : age + ' دقيقة'} — تأكد أن الكمبيوتر وGoogle Drive يعملان وأن ملف الإكسل محفوظ.</div>` : '';
@@ -593,7 +595,7 @@ function finDraw() {
       <button class="ftile" data-f="month"><i>📊</i><b>التقرير الشهري</b><span>سنة ${esc(M.year || '—')}</span><em>${money(yearTot.net)}</em><span>صافي الربح</span></button>
       <button class="ftile" data-f="profit"><i>🚗</i><b>ربحية السيارات</b><span>${cars.length} سيارة</span>${started ? `<em>${money(PR.net)}</em><span>✔ ${PR.keep || 0} · ⚠ ${PR.watch || 0} · ✖ ${PR.sell || 0}</span>` : `<span style="color:var(--warn)">يبدأ التقييم في 1/1/2027</span>`}</button>
       <button class="ftile" data-f="liens"><i>🏦</i><b>رهن السيارات</b><span>${LI.length} سيارة</span>${openLiens.length ? `<span style="color:var(--bad)">${openLiens.length} لم يُفك رهنها</span>` : '<span style="color:var(--ok)">لا شيء معلّق</span>'}</button>
-      <button class="ftile" data-f="active"><i>📄</i><b>العقود النشطة</b><span>${A.length} من العقود المفتوحة</span><em>${money(owed)}</em><span>مستحق على المستأجرين</span></button>
+      <button class="ftile" data-f="active"><i>📄</i><b>العقود النشطة</b><span>${A.length} من العقود المفتوحة</span><em>${money(owed)}</em><span>مستحق على المستأجرين</span>${A.some(x => x.km_over > 0) ? `<span style="color:var(--bad);font-weight:700">⚠️ تجاوزوا الكيلومترات: ${A.filter(x => x.km_over > 0).length}</span>` : ''}</button>
       <button class="ftile" data-f="debts"><i>💳</i><b>المديونيات</b><span>${(Db.rows || []).length} من العقود المغلقة عليها أرصدة</span><em>${money(Db.total)}</em></button>
       <button class="ftile" data-f="bad"><i>⚠️</i><b>الديون المتعثرة</b><span>${(B.a || []).length + (B.b || []).length} حالة</span><em>${money(badTot)}</em></button>
       <button class="ftile" data-f="cases"><i>⚖️</i><b>القضايا</b><span>${(C.a || []).length + (C.b || []).length} ملف</span><em>${money(caseRem)}</em><span>المتبقي</span></button>
@@ -616,7 +618,7 @@ function finDraw() {
   if (finView === 'active') {
     list = A.map(x => Object.assign({ _k: 'active', due: (x.rem || 0) + (x.prev || 0) }, x)).sort((a, b) => b.due - a.due);
     top = `<div class="fsum"><div><b>${A.length}</b>عقود مفتوحة</div><div><b>${money(owed)}</b>مستحق</div><div><b>${money(sum(A, x => x.paid))}</b>المدفوع</div></div>`;
-    rows = list.map((x, i) => hit(x) ? line(i, x.name, `عقد ${esc(x.no)} · ${esc(x.plate)} · من ${esc(x.start)}${x.nopay ? ' · ' + dayTxt(x.nopay) + ' بلا دفع' : ''}`, money(x.due), amtCls(x.due)) : '').join('');
+    rows = list.map((x, i) => hit(x) ? line(i, x.name, `عقد ${esc(x.no)} · ${esc(x.plate)} · من ${esc(x.start)}${x.nopay ? ' · ' + dayTxt(x.nopay) + ' بلا دفع' : ''}${kmLine(x)}`, money(x.due), amtCls(x.due)) : '').join('');
   } else if (finView === 'debts') {
     list = (Db.rows || []).map(x => Object.assign({ _k: 'debts' }, x));
     top = `<div class="fsum"><div><b>${list.length}</b>عقد</div><div><b>${money(Db.total)}</b>الإجمالي</div><div><b>${Db.oldest == null ? '—' : dayNom(Db.oldest)}</b>أقدم دين</div></div>`;
@@ -770,7 +772,8 @@ function finDetail(x) {
   let h = `<h2 style="margin-bottom:8px">${esc(x.name || '—')}</h2>`;
   if (x._k === 'active') h += kv('رقم العقد', esc(x.no)) + kv('اللوحة', esc(x.plate)) + kv('نوع العقد', esc(x.type)) + kv('تاريخ التسليم', esc(x.start)) + kv('الإرجاع المتوقع', esc(x.expected))
     + kv('السعر اليومي', money(x.daily)) + kv('عدد الأيام', esc(x.days)) + kv('الإجمالي', money(x.total)) + kv('المدفوع', money(x.paid)) + kv('باقي العقد', money(x.rem))
-    + kv('رصيد سابق', x.prev ? money(x.prev) : '') + kv('إجمالي المستحق عليه', `<b style="color:${x.due > 0 ? 'var(--bad)' : 'var(--ok)'}">${money(x.due)}</b>`) + kv('آخر دفعة', esc(x.last)) + kv('أيام بلا دفع', esc(x.nopay)) + kv('المتابعة', esc(x.follow));
+    + kv('رصيد سابق', x.prev ? money(x.prev) : '') + kv('إجمالي المستحق عليه', `<b style="color:${x.due > 0 ? 'var(--bad)' : 'var(--ok)'}">${money(x.due)}</b>`) + kv('آخر دفعة', esc(x.last)) + kv('أيام بلا دفع', esc(x.nopay)) + kv('المتابعة', esc(x.follow))
+    + (x.km == null ? '' : kv('الكيلومترات المقطوعة', kmT(x.km)) + kv('المسموح حتى اليوم', x.km_free ? kmT(x.km_free) : '') + (x.km_over > 0 ? kv('التجاوز', `<b style="color:var(--bad)">${kmT(x.km_over)}</b>`) + kv('قيمة الزيادة (غير مضافة إلى المستحق)', `<b style="color:var(--bad)">${money(x.km_fee)}</b>`) : '') + kv('آخر حساب للكيلومترات', esc(x.km_at)));
   else if (x._k === 'debts') h += kv('رقم العقد', esc(x.no)) + kv('اللوحة', esc(x.plate)) + kv('من', esc(x.from)) + kv('تاريخ الاستلام', esc(x.back)) + kv('منذ', dayTxt(x.since))
     + kv('الإجمالي', money(x.total)) + kv('المدفوع', money(x.paid)) + kv('المتبقي عليه', `<b style="color:var(--bad)">${money(x.rem)}</b>`) + kv('آخر دفعة', esc(x.last)) + kv('ملاحظة', esc(x.note));
   else if (x._k === 'bad-a' || x._k === 'case-a') h += kv('رقم العقد', esc(x.no)) + kv('تاريخ الاستلام', esc(x.back)) + kv('الباقي', `<b style="color:var(--bad)">${money(x.rem)}</b>`) + kv('آخر دفعة', esc(x.last)) + kv('أيام بلا دفع', esc(x.nopay));
