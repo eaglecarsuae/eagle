@@ -262,6 +262,8 @@ function openRenew() { const low = c => c.ins ?? 1e9, cell = v => v == null ? '<
 $('tiles').onclick = e => { const b = e.target.closest('[data-sheet]'); if (!b) return; const bx = $('sbox'); bx._h = null;
   bx.innerHTML = '<div class="grab"></div>' + (b.dataset.sheet === 'idle' ? openIdle() : openRenew()); $('sheet').dataset.p = ''; $('sheet').classList.add('on'); bx.scrollTop = 0; };
 
+// km over the daily allowance, from the open contracts in المالية (empty until they are loaded)
+const kmOver = c => { try { const a = ((finData || {}).active || []).find(x => x.plate === c.plate && String(x.no) === String(c.contract)); return a && a.km_over > 0 ? a.km_over : 0; } catch (e) { return 0; } };
 function render(D) {
   if (D.error) { $('fresh').textContent = 'غير متصل'; $('err').textContent = D.error; $('err').style.display = 'block'; return; }
   $('err').style.display = 'none'; canEng = D.can_engine !== false;
@@ -278,6 +280,7 @@ function render(D) {
   const T = [];
   cars.forEach(c => { if (c.spd > SPEED) T.push([0, c, 'سرعة ' + Math.round(c.spd), 't-bad']); });
   cars.forEach(c => { if (c.ret != null && c.ret < 0) T.push([1, c, 'متأخرة ' + dayTxt(-c.ret), 't-bad']); });
+  cars.forEach(c => { const k = kmOver(c); if (k) T.push([1.5, c, 'تجاوز الكيلومترات بـ ' + Math.round(k).toLocaleString('en') + ' كم', 't-bad']); });
   cars.forEach(c => { if (c.ret === 0) T.push([2, c, 'تعود اليوم', 't-warn']); });
   cars.forEach(c => [['reg', 'الترخيص'], ['ins', 'التأمين'], ['bat', 'ضمان البطارية']].forEach(([k, nm]) => {
     const v = c[k]; if (v != null && v <= 7) T.push([3, c, nm + (v < 0 ? ' منتهٍ' : v === 0 ? ' ينتهي اليوم' : ': باقٍ ' + dayNom(v)), v < 0 ? 't-bad' : 't-warn']); }));
@@ -454,12 +457,17 @@ function showLast() {
 // the الخزينة inside it has its own permission (t); an older server sends none, so it follows المالية
 function setFin(v, t) { window.finUser = v; window.trsUser = t === undefined ? v : t; if (typeof finAccess === 'function') finAccess(); }
 function showLogin(msg) { dropLast(); setFin(null); $('login').classList.add('on'); $('lmsg').textContent = msg && getCode() ? msg : ''; }
-let pwaBusy = false;
+let pwaBusy = false, kmTry = 0;
+// the kilometre warnings in «مهام اليوم» come with the المالية data: loaded quietly, at most every 10 minutes
+function kmLoad(d) {
+  if (window.finUser !== true || Date.now() - kmTry < 6e5) return; kmTry = Date.now();
+  apiPost({ api: 'finance', pin: '*' }).then(x => { if (x.ok && window.finUser === true) { finData = x.data; render(d); } else kmTry = 0; }).catch(() => { kmTry = 0; });
+}
 function pwaLoad() {
   if (!getCode()) { showLogin(); return; }
   if (pwaBusy) return; pwaBusy = true;
   apiPost({ api: 'data' }).then(d => { $('login').classList.remove('on');
-      setFin(d.fin, d.trs); if (d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + d.user; render(d); pushCard(d);
+      setFin(d.fin, d.trs); if (d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + d.user; render(d); pushCard(d); if (!d.error) kmLoad(d);
       if (!d.error) try { localStorage.setItem(LAST, JSON.stringify({ at: Date.now(), d: d })); } catch (e) { } })
     .catch(e => { if ($('login').classList.contains('on')) return; render({ error: 'تعذّر الاتصال بالإنترنت، ستتم المحاولة مرة أخرى' }); })
     .finally(() => { pwaBusy = false; });
