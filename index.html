@@ -49,6 +49,8 @@ nav .badge{position:absolute;top:-2px;left:calc(50% - 22px);background:var(--bad
 .eng{display:flex;gap:8px;margin-top:10px}.ebtn{flex:1;border:1px solid var(--line);background:#222834;color:var(--txt);border-radius:12px;padding:12px;font-size:15px;font-weight:700}
 .ebtn.kill{background:rgba(239,75,75,.18);border-color:var(--bad);color:#ffb4b4}.ebtn.res{background:rgba(46,194,126,.15);border-color:var(--ok);color:#9ff0c8}.ebtn:disabled{opacity:.35}
 .pin{margin-top:12px;background:#11151c;border:1px solid var(--line);border-radius:14px;padding:12px}.pin input{width:100%;margin-top:8px;background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:12px;font-size:18px;text-align:center;letter-spacing:6px}
+/* the engine PIN window sits at the top of the screen, so the keyboard never covers its button */
+#pinbox{position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.72);display:none;padding:calc(18px + env(safe-area-inset-top)) 14px 0}#pinbox.on{display:block}#pinbox .pin{margin:0 auto;max-width:460px;background:var(--card);border-radius:18px;padding:16px}#pinbox b{display:block;text-align:center;font-size:17px}#pinbox input{font-size:22px}#pinbox .ebtn{padding:15px}
 .note{font-size:13px;color:var(--dim);margin-top:8px;text-align:center}.note.bad{color:var(--bad)}.note.okm{color:var(--ok)}
 body.priv .sec{filter:blur(7px);user-select:none}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--dim);font:13px inherit;font-family:inherit;text-align:right;line-height:1.5}
@@ -175,6 +177,7 @@ body .rp input[type=range]{width:100%;height:34px;margin:4px 0 0;accent-color:#d
 </nav>
 
 <div class="sheet" id="sheet"><div class="box" id="sbox"></div></div>
+<div id="pinbox"></div>
 
 <div id="err" style="display:none;position:fixed;top:70px;left:12px;right:12px;z-index:950;background:#3a1717;border:1px solid #ef4b4b;color:#ffd2d2;border-radius:12px;padding:10px 12px;font-size:13px"></div>
 <script src="leaflet.js"></script>
@@ -334,31 +337,38 @@ function openCar(p, refresh) { const c = cars.find(x => x.plate === p); if (!c) 
   ${c.phone ? `<div class="acts">${carWa(c) ? `<a class="btn" style="background:#25d366;color:#06240f" href="${carWa(c)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}<a class="btn" style="background:#222834;color:var(--txt)" href="tel:${dialNum(c.phone)}">📞 اتصال</a></div>` : ''}
   <a class="btn" href="https://maps.google.com/?q=${c.lat},${c.lng}" target="_blank" rel="noopener">📍 عرض الموقع على خرائط Google</a>
   ${canEng ? `<div class="eng"><button class="ebtn kill" data-a="kill" ${c.spd > 0 ? 'disabled' : ''}>⛔ فصل المحرك</button><button class="ebtn res" data-a="resume">✅ إعادة التشغيل</button></div>` : ''}
-  ${canEng && c.spd > 0 ?'<div class="note">لا يمكن فصل المحرك أثناء حركة السيارة</div>' : ''}
-  <div id="pinbox"></div>`;
+  ${canEng && c.spd > 0 ?'<div class="note">لا يمكن فصل المحرك أثناء حركة السيارة</div>' : ''}`;
   const bx = $('sbox'), top = refresh ? bx.scrollTop : 0;
   if (!refresh || bx._h !== html) { bx._h = html; bx.innerHTML = html; bx.scrollTop = top; }
   $('sheet').dataset.p = p; $('sheet').classList.add('on'); }
 
 // engine cut / resume: PIN + speed are checked again on Google's server before anything is sent
 let engBusy = false;
+const pinClose = () => { engBusy = false; $('pinbox').classList.remove('on'); if (!($('pinok') && $('pinok').disabled)) $('pinbox').innerHTML = ''; };
 $('sbox').addEventListener('click', e => {
   const b = e.target.closest('.ebtn'); if (!b || b.disabled) return;
   const p = $('sheet').dataset.p, a = b.dataset.a, name = a === 'kill' ? 'فصل محرك' : 'إعادة تشغيل محرك';
+  if ($('pinok') && $('pinok').disabled) { $('pinbox').classList.add('on'); return; }   // an order is still on its way
   engBusy = true;
-  $('pinbox').innerHTML = `<div class="pin"><b>${name} ${p}؟</b><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="الرقم السري">
-    <div class="eng"><button class="ebtn ${a === 'kill' ? 'kill' : 'res'}" id="pinok">تأكيد</button><button class="ebtn" id="pinno">إلغاء</button></div><div class="note" id="pinmsg"></div></div>`;
-  $('pin').focus();
-  $('pinno').onclick = () => { engBusy = false; $('pinbox').innerHTML = ''; };
-  $('pinok').onclick = () => {
-    const pin = $('pin').value.trim(); if (!pin) { $('pinmsg').textContent = 'اكتب الرقم السري'; return; }
-    $('pinok').disabled = true; $('pinmsg').textContent = 'جارٍ الإرسال…';
-    const done = r => { engBusy = false; $('pinbox').innerHTML = `<div class="note ${r.ok ? 'okm' : 'bad'}">${r.msg}</div>`; if (r.ok) setTimeout(load, 8000); };
+  // a real <form>: the keyboard's «ذهاب / Go» key sends it, same as the button
+  const box = $('pinbox'); box.innerHTML = `<form class="pin" action="#" autocomplete="off"><b>${name} ${p}؟</b><input id="pin" type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-label="الرقم السري" placeholder="الرقم السري">
+    <div class="eng"><button type="submit" class="ebtn ${a === 'kill' ? 'kill' : 'res'}" id="pinok">تأكيد</button><button type="button" class="ebtn" id="pinno">إلغاء</button></div><div class="note" id="pinmsg"></div></form>`;
+  box.classList.add('on'); $('pin').focus();
+  const say = (t, k) => { $('pinmsg').textContent = t; $('pinmsg').className = 'note' + (k ? ' ' + k : ''); };
+  let sending = false;
+  $('pinno').onclick = () => pinClose();
+  box.firstChild.onsubmit = ev => { ev.preventDefault(); if (sending) return;
+    const pin = $('pin').value.trim(); if (!pin) { say('اكتب الرقم السري', 'bad'); return; }
+    sending = true; $('pinok').disabled = $('pinno').disabled = true; $('pin').blur(); say('جارٍ الإرسال…');
+    const done = r => { sending = false; engBusy = false; box.classList.add('on');
+      if (r.ok) { box.innerHTML = '<div class="pin"><b></b><div class="eng"><button type="button" class="ebtn" id="pinno">حسنًا</button></div></div>'; box.querySelector('b').textContent = r.msg; box.querySelector('b').style.color = 'var(--ok)'; $('pinno').onclick = () => pinClose(); setTimeout(load, 8000); return; }
+      engBusy = true; $('pinok').disabled = $('pinno').disabled = false; $('pin').value = ''; say(r.msg, 'bad'); };   // stays open, ready for another try
     if (window.google && google.script && google.script.run)
       google.script.run.withSuccessHandler(done).withFailureHandler(err => done({ ok: false, msg: 'خطأ: ' + (err && err.message || err) })).engineCommand(p, a, pin);
     else apiPost({ api: 'engine', plate: p, action: a, pin: pin }).then(done, err => done({ ok: false, msg: 'تعذّر الاتصال: ' + err.message }));
   };
 });
+new MutationObserver(() => { if (!$('sheet').classList.contains('on') && $('pinbox').classList.contains('on')) pinClose(); }).observe($('sheet'), { attributes: true, attributeFilter: ['class'] });   // phone's back button
 $('sheet').onclick = e => { if (e.target === $('sheet') || e.target.classList.contains('grab')) { $('sheet').classList.remove('on'); $('sheet').dataset.p = ''; } };
 // ===== swipe a window down to close it: from its top bar at any time, or from anywhere while it is scrolled to the top =====
 let sheetDrag = false;
