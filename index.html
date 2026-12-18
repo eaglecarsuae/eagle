@@ -331,6 +331,7 @@ function openCar(p, refresh) { const c = cars.find(x => x.plate === p); if (!c) 
   ${c.renter ? `<div class="kv"><span>المستأجر</span><span class="sec">${c.renter}</span></div><div class="kv"><span>العقد</span><span class="sec">${c.contract || '—'}</span></div>
   <div class="kv"><span>موعد العودة</span><span>${c.expected ? c.expected + (c.ret < 0 ? ` <b style="color:var(--bad)">(متأخرة ${dayTxt(-c.ret)})</b>` : '') : 'مفتوح'}</span></div>` : ''}
   ${c.status === 'متاحة' && c.free_since && !c.contract ? `<div class="kv"><span>بلا عقد منذ</span><span style="color:var(--warn)">${idleDays(c) ? dayTxt(idleDays(c)) : 'اليوم'}</span></div>${idleDays(c) && c.rate ? `<div class="kv"><span>إيجار فائت تقريباً</span><span class="sec" style="color:var(--bad)">${Math.round(idleDays(c) * c.rate).toLocaleString('en')} درهم</span></div>` : ''}` : ''}
+  ${engState(c) ? `<div class="kv"><span>الفصل</span><span style="color:${engState(c).col}">${engState(c).t}</span></div>` : ''}
   <div class="kv"><span>العداد</span><span>${c.odo == null ? '—' : c.odo.toLocaleString('en') + ' كم'}</span></div>
   <div class="kv"><span>الزيت المتبقي</span><span style="color:${c.oil != null && c.oil < 500 ? 'var(--bad)' : 'inherit'}">${c.oil == null ? '—' : c.oil.toLocaleString('en') + ' كم'}</span></div>
   <div class="kv"><span>الترخيص</span><span>${dd(c.reg)}</span></div><div class="kv"><span>التأمين</span><span>${dd(c.ins)}</span></div>
@@ -343,6 +344,26 @@ function openCar(p, refresh) { const c = cars.find(x => x.plate === p); if (!c) 
   if (!refresh || bx._h !== html) { bx._h = html; bx.innerHTML = html; bx.scrollTop = top; }
   $('sheet').dataset.p = p; $('sheet').classList.add('on'); }
 
+// what the tracker itself reports. c.cut = its cut relay is on; c.eng = the key is on.
+// The relay being on does NOT mean the engine stopped: on 2026-12-17 71286 took the order with the key on and kept running.
+function engState(c) { if (!c || c.cut == null) return null;
+  return !c.cut ? { k: 'free', t: 'غير مفصولة', col: 'var(--ok)' } : c.eng ? { k: 'key', t: 'وصل الفصل، لكن المفتاح مفتوح — لم يتأكد توقفها', col: 'var(--warn)' } : { k: 'cut', t: 'مفصولة والمفتاح مغلق', col: 'var(--bad)' }; }
+let engTimer = 0;
+// after an order: wait for a NEW signal from the car (newer than ts0) and say only what it shows
+function engWatch(p, a, ts0) { clearInterval(engTimer); const box = $('pinbox'), t0 = Date.now(); let n = 0;
+  box.innerHTML = '<div class="pin"><b></b><div class="note" id="engnote" style="font-size:15px;line-height:1.7"></div><div class="eng"><button type="button" class="ebtn" id="pinno">إغلاق</button></div></div>';
+  const ttl = box.querySelector('b'), show = (t, col, s) => { if (ttl.textContent !== t) ttl.textContent = t; ttl.style.color = col; if ($('engnote').textContent !== s) $('engnote').textContent = s; };
+  const tick = () => { if (!$('engnote')) { clearInterval(engTimer); return; }
+    const c = cars.find(x => x.plate === p), s = engState(c), fresh = c && c.ts > ts0, sec = (Date.now() - t0) / 1000;
+    if (a === 'kill' && fresh && s && s.k === 'cut') { show('تم الفصل ' + p, 'var(--ok)', 'أكد جهاز السيارة وصول الفصل، والمفتاح مغلق. يُفترض ألا تعمل عند محاولة التشغيل.'); }
+    else if (a === 'kill' && fresh && s && s.k === 'key') { show('⚠️ السيارة ' + p + ' لم يتأكد توقفها', 'var(--warn)', 'وصل أمر الفصل إلى الجهاز، لكن المفتاح مفتوح وقد يكون المحرك يعمل. لا تعتبرها مفصولة حتى يُطفأ المفتاح. لا ترسل «إعادة التشغيل» إذا كنت تريدها مفصولة.'); }
+    else if (a === 'resume' && fresh && s && s.k === 'free') { show('تم إلغاء الفصل ' + p, 'var(--ok)', 'أكد جهاز السيارة أنها غير مفصولة.'); clearInterval(engTimer); return; }
+    else if (sec > 120) show('لم يصل تأكيد من السيارة ' + p, 'var(--bad)', s || !c ? 'أُرسل الأمر، لكن جهاز السيارة لم يؤكد تنفيذه. لا تعتمد على أنه نُفِّذ، وراجع حالتها بعد قليل.' : 'أُرسل الأمر، ولا يستطيع التطبيق الآن معرفة هل نُفِّذ. راجع كليك لايف.');
+    else show('أُرسل الأمر إلى ' + p, 'var(--txt)', 'بانتظار تأكيد جهاز السيارة… لم يتأكد التنفيذ بعد.');
+    if (sec > 900) { clearInterval(engTimer); return; }
+    if (++n % 8 === 0 && !document.hidden) load(); };
+  $('pinno').onclick = () => { clearInterval(engTimer); pinClose(); }; tick(); engTimer = setInterval(tick, 1000); }
+
 // engine cut / resume: PIN + speed are checked again on Google's server before anything is sent
 let engBusy = false;
 const pinClose = () => { engBusy = false; $('pinbox').classList.remove('on'); if (!($('pinok') && $('pinok').disabled)) $('pinbox').innerHTML = ''; };
@@ -353,7 +374,7 @@ $('sbox').addEventListener('click', e => {
   engBusy = true;
   // a real <form>: the keyboard's «ذهاب / Go» key sends it, same as the button
   const box = $('pinbox'); box.innerHTML = `<form class="pin" action="#" autocomplete="off"><b>${name} ${p}؟</b><input id="pin" type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-label="الرقم السري" placeholder="الرقم السري">
-    <div class="eng"><button type="submit" class="ebtn ${a === 'kill' ? 'kill' : 'res'}" id="pinok">تأكيد</button><button type="button" class="ebtn" id="pinno">إلغاء</button></div><div class="note" id="pinmsg"></div></form>`;
+    <div class="eng"><button type="submit" class="ebtn ${a === 'kill' ? 'kill' : 'res'}" id="pinok">تأكيد</button><button type="button" class="ebtn" id="pinno">إلغاء</button></div>${a === 'kill' && (cars.find(x => x.plate === p) || {}).eng ? '<div class="note" style="color:var(--warn)">⚠️ المفتاح مفتوح الآن، وقد لا يتوقف المحرك بهذا الأمر. الأفضل أن ترسله والمفتاح مغلق.</div>' : ''}<div class="note" id="pinmsg"></div></form>`;
   box.classList.add('on'); $('pin').focus();
   const say = (t, k) => { $('pinmsg').textContent = t; $('pinmsg').className = 'note' + (k ? ' ' + k : ''); };
   let sending = false;
@@ -361,12 +382,13 @@ $('sbox').addEventListener('click', e => {
   box.firstChild.onsubmit = ev => { ev.preventDefault(); if (sending) return;
     const pin = $('pin').value.trim(); if (!pin) { say('اكتب الرقم السري', 'bad'); return; }
     sending = true; $('pinok').disabled = $('pinno').disabled = true; $('pin').blur(); say('جارٍ الإرسال…');
+    const ts0 = (cars.find(x => x.plate === p) || {}).ts || 0;
     const done = r => { sending = false; engBusy = false; box.classList.add('on');
-      if (r.ok) { box.innerHTML = '<div class="pin"><b></b><div class="eng"><button type="button" class="ebtn" id="pinno">حسنًا</button></div></div>'; box.querySelector('b').textContent = r.msg; box.querySelector('b').style.color = 'var(--ok)'; $('pinno').onclick = () => pinClose(); setTimeout(load, 8000); return; }
+      if (r.ok) { engWatch(p, a, ts0); return; }   // "sent" is not "done": wait for the car's own answer
       engBusy = true; $('pinok').disabled = $('pinno').disabled = false; $('pin').value = ''; say(r.msg, 'bad'); };   // stays open, ready for another try
     if (window.google && google.script && google.script.run)
       google.script.run.withSuccessHandler(done).withFailureHandler(err => done({ ok: false, msg: 'خطأ: ' + (err && err.message || err) })).engineCommand(p, a, pin);
-    else apiPost({ api: 'engine', plate: p, action: a, pin: pin }).then(done, err => done({ ok: false, msg: 'تعذّر الاتصال: ' + err.message }));
+    else apiPost({ api: 'engine', plate: p, action: a, pin: pin }).then(done, err => done({ ok: false, msg: 'انقطع الاتصال، ولا نعلم هل وصل الأمر. راجع حالة السيارة قبل إعادة المحاولة.' }));
   };
 });
 new MutationObserver(() => { if (!$('sheet').classList.contains('on') && $('pinbox').classList.contains('on')) pinClose(); }).observe($('sheet'), { attributes: true, attributeFilter: ['class'] });   // phone's back button
