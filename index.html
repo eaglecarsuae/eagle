@@ -41,6 +41,7 @@ nav button{flex:1;background:none;border:0;color:var(--dim);font-size:12px;displ
 nav button i{font-style:normal;height:26px}nav svg{width:25px;height:25px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}nav button.on{color:var(--gold)}
 nav .badge{position:absolute;top:-2px;left:calc(50% - 22px);background:var(--bad);color:#fff;border-radius:10px;font-size:10px;padding:0 5px}
 .view{display:none}.view.on{display:flex;flex-direction:column;gap:12px}
+main{position:relative}body.swiping main{overflow-x:clip}.view.peek{display:flex;flex-direction:column;gap:12px;position:absolute;left:14px;right:14px}body.swiping .view.on,.view.peek{will-change:transform}
 .sheet{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.55);display:none;align-items:flex-end}.sheet.on{display:flex}
 .sheet .box{background:var(--card);width:100%;border-radius:22px 22px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;border-top:1px solid var(--line)}
 .grab{position:sticky;top:-16px;z-index:5;height:32px;margin:-16px -16px 0;background:var(--card);touch-action:none}.grab::after{content:'';position:absolute;top:12px;left:50%;width:42px;height:5px;margin-left:-21px;background:#3a4252;border-radius:3px}
@@ -431,6 +432,35 @@ document.querySelector('nav').onclick = e => { const b = e.target.closest('butto
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + b.dataset.v));
   if (b.dataset.v === 'map') { if (!m2) { m2 = mkMap('map2'); L2 = L.layerGroup().addTo(m2); drawMarkers('map2', m2, L2); } else m2.invalidateSize(); }
   scrollTo(0, 0); };
+
+// ===== swipe sideways to turn to the next / previous page, in the order of the bottom bar =====
+// not from a map (it moves the map), nor from anything that scrolls sideways itself; on the map page the top and bottom bars still swipe
+{ const W = () => innerWidth, tabs = () => [...document.querySelectorAll('nav button')].filter(b => b.offsetParent !== null || b.offsetWidth);
+  let t0 = null, drag = false, dx = 0, cur = null, peek = null, to = null, dir = 0, busy = false;
+  const put = (el, x, ms) => { if (el) { el.style.transition = ms ? `transform ${ms}ms ease-out` : 'none'; el.style.transform = `translateX(${x}px)`; } };
+  const own = el => { for (; el && el !== document.body; el = el.parentElement) {
+    if (el.matches('.leaflet-container,input[type=range],.sheet,#pinbox,#login')) return true;
+    if (el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; } return false; };
+  const side = d => { // d > 0: finger to the right, which brings in the page on the left = the next one in an Arabic bar
+    if (peek) { peek.classList.remove('peek'); peek.style.cssText = ''; } dir = d; peek = null;
+    const T = tabs(), i = T.findIndex(b => b.classList.contains('on')); to = T[i + d] || null; if (i < 0) to = null;
+    if (to) { peek = $('v-' + to.dataset.v); peek.style.top = scrollY + 12 + 'px'; peek.classList.add('peek'); } };
+  const clean = () => { [cur, peek].forEach(v => { if (v) { v.classList.remove('peek'); v.style.cssText = ''; } }); document.body.classList.remove('swiping'); cur = peek = to = t0 = null; drag = busy = false; dir = dx = 0; };
+  document.addEventListener('touchstart', e => { if (busy) return; if (drag) { clean(); return; } const t = e.touches[0];
+    t0 = e.touches.length === 1 && !$('sheet').classList.contains('on') && !own(e.target) ? { x: t.clientX, y: t.clientY, at: Date.now() } : null; }, { passive: true });
+  document.addEventListener('touchmove', e => { if (!t0 || busy) return; if (e.touches.length > 1) { if (drag) clean(); t0 = null; return; }
+    const t = e.touches[0], x = t.clientX - t0.x, y = t.clientY - t0.y;
+    if (!drag) { if (Math.abs(x) < 6 && Math.abs(y) < 6) return; if (Math.abs(x) < Math.abs(y) * 1.3) { t0 = null; return; }
+      cur = document.querySelector('.view.on'); if (!cur || !e.cancelable) { t0 = null; return; }
+      drag = true; document.body.classList.add('swiping'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+    e.preventDefault(); const d = Math.sign(x); if (d && d !== dir) side(d);
+    dx = to ? x : x * .2; put(cur, dx); put(peek, dx - dir * W()); }, { passive: false });
+  const end = e => { if (!drag || busy) { if (!busy) t0 = null; return; }
+    const fast = Math.abs(dx) > 35 && Math.abs(dx) / Math.max(1, Date.now() - t0.at) > .4, go = e.type === 'touchend' && to && (fast || Math.abs(dx) > W() * .33);
+    const ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 190; busy = true;
+    put(cur, go ? dir * W() : 0, ms); put(peek, go ? 0 : -dir * W(), ms);
+    setTimeout(() => { const b = go && to; clean(); if (b) b.click(); }, ms + 10); };
+  document.addEventListener('touchend', end); document.addEventListener('touchcancel', end); }
 
 // data: Google Apps Script on the phone; local file when previewed on the PC
 function load() {
