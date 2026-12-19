@@ -66,7 +66,7 @@ body.priv .sec{filter:blur(7px);user-select:none}
 .mk{background:var(--c);border:2px solid #fff;border-radius:50%;width:14px;height:14px;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
 .mk span{position:absolute;top:-19px;left:50%;transform:translateX(-50%);font:700 11px Tahoma;color:#fff;text-shadow:0 0 3px #000,0 0 5px #000,0 1px 3px #000;white-space:nowrap}
 #map,#map2{isolation:isolate}
-.tags{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;max-width:62%}.tag.call{background:#4a9eff;color:#04162b;text-decoration:none;padding:5px 12px}.tag.wa{background:#25d366;color:#06240f;text-decoration:none;padding:5px 12px}
+.tags{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;max-width:62%}.tk{cursor:pointer}.tk .mid{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt);font-size:14px}.tk .more{font-size:12px;color:var(--dim)}.tag.wa{background:#25d366;color:#06240f;text-decoration:none;padding:5px 12px}
 .acts{display:flex;gap:8px}.acts .btn{flex:1}
 .cl{display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:var(--gold);border:2px solid #fff;color:#1a1405;font:700 15px Tahoma;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
 .allcars{background:var(--card);border:1px solid var(--gold);color:var(--gold);border-radius:12px;padding:8px 13px;font:700 13px Tahoma}
@@ -272,6 +272,19 @@ const kmOver = c => { try { const a = ((finData || {}).active || []).find(x => x
 const DUE_MIN = 1000;
 const dueList = () => { try { return ((finData || {}).active || []).map(x => Object.assign({}, x, { due: (+x.rem || 0) + (+x.prev || 0) })).filter(x => x.due >= DUE_MIN).sort((a, b) => b.due - a.due); } catch (e) { return []; } };
 const aedT = n => Math.round(n).toLocaleString('en') + ' درهم';
+const escT = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let TK = [];
+// the list behind a today row: every alert of the car, then WhatsApp, call and the full car card
+function openTask(p) { const g = TK.find(x => x.c.plate === p); if (!g) return; const c = g.c, D = g.tags.filter(t => t[4]).map(t => t[4]);
+  const line = (k, v) => v == null || v === '' ? '' : `<div class="kv"><span>${k}</span><span>${v}</span></div>`;
+  const acts = (w, ph) => w || ph ? `<div class="acts">${w ? `<a class="btn" style="background:#25d366;color:#06240f" href="${w}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}${ph ? `<a class="btn" style="background:#4a9eff;color:#04162b" href="tel:${ph}">📞 اتصال</a>` : ''}</div>` : '';
+  const bx = $('sbox'); bx._h = null;
+  bx.innerHTML = `<div class="grab"></div><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><span class="plate" style="font-size:24px">${c.plate}</span><span class="mid"><b>${escT(D.length ? D[0].name : c.renter || c.model)}</b>${D.length || c.renter ? c.model : ''}</span></div>
+  <div class="tags" style="max-width:none;justify-content:flex-start;margin-bottom:6px">${g.tags.map(t => `<span class="tag ${t[3]}">${t[2]}</span>`).join('')}</div>`
+    + (D.length ? D.map((x, i) => (i ? line('المستأجر', escT(x.name)) : '') + line('المستحق عليه', `<b style="color:var(--bad)">${aedT(x.due)}</b>`) + line('رقم العقد', escT(x.no)) + line('آخر دفعة', escT(x.last)) + line('أيام بلا دفع', escT(x.nopay)) + acts(dueWa(x, c), x.phone ? dialNum(x.phone) : '')).join('')
+      : c.renter ? acts(carWa(c), c.phone ? dialNum(c.phone) : '') : '')
+    + (cars.includes(c) ? `<button class="btn" data-open="${c.plate}" style="background:#222834;color:var(--txt)">🚗 بطاقة السيارة</button>` : '');
+  bx.scrollTop = 0; $('sheet').dataset.p = ''; $('sheet').classList.add('on'); }
 function dueWa(x, c) { const n = waNum(x.phone); if (!n) return ''; const late = c.ret != null && c.ret <= 0 && String(x.no) === String(c.contract);
   return `https://wa.me/${n}?text=` + encodeURIComponent(`السلام عليكم ${x.name || ''}،\nنودّ تذكيركم بأن المبلغ المستحق عليكم (عقد رقم ${x.no}) هو ${aedT(x.due)}.\nنرجو التكرّم بالسداد في أقرب وقت.${late ? `\nكما نذكّركم بأن موعد إرجاع السيارة رقم ${c.plate} ${c.ret < 0 ? 'كان بتاريخ ' + c.expected : 'هو اليوم'}.` : ''}\nالنسر لتأجير السيارات`); }
 function render(D) {
@@ -300,8 +313,10 @@ function render(D) {
   // one line per car, with all its alerts; the most urgent car first
   const G = []; T.forEach(t => { const g = G.find(x => x.c === t[1]); if (g) g.tags.push(t); else G.push({ c: t[1], tags: [t] }); });
   $('tcount').textContent = 'عدد السيارات: ' + G.length; $('nb').textContent = G.length || ''; $('nb').style.display = G.length ? '' : 'none';
-  setH('today', G.length ? G.map(({ c, tags }) => { const due = tags.filter(t => t[4]).map(t => t[4]), w = due.length ? dueWa(due[0], c) : c.ret != null && c.ret <= 0 ? carWa(c) : '', ph = due.length ? dialNum(due[0].phone) : '';
-    return `<div class="row" data-p="${c.plate}"><span class="plate">${c.plate}</span><span class="mid">${due.map(x => `<b>${esc(x.name)}</b>`).join('')}${c.model}</span><span class="tags">${tags.map(([, , txt, cls]) => `<span class="tag ${cls}">${txt}</span>`).join('')}${w ? `<a class="tag wa" href="${w}" target="_blank" rel="noopener">واتساب</a>` : ''}${ph ? `<a class="tag call" href="tel:${ph}">اتصال</a>` : ''}</span></div>`; }).join('')
+  // calm rows: plate, name and one box (the amount owed first); the rest opens on tap
+  TK = G;
+  setH('today', G.length ? G.map(({ c, tags }) => { const due = tags.find(t => t[4]), m = tags[0][0] === 0 ? tags[0] : due || tags[0], nm = due ? due[4].name : c.renter;
+    return `<div class="row tk" data-task="${c.plate}"><span class="plate">${c.plate}</span><span class="mid">${escT(nm || c.model)}</span>${tags.length > 1 ? `<span class="more">+${tags.length - 1}</span>` : ''}<span class="tag ${m[3]}">${m[4] ? Math.round(m[4].due).toLocaleString('en') : m[2]}</span></div>`; }).join('')
     : '<div class="empty">لا توجد مهام اليوم</div>');
 
   setH('chips', Object.entries(F).map(([k, [nm]]) => `<button class="chip${k === filt ? ' on' : ''}" data-f="${k}">${nm} (${cars.filter(F[k][1]).length})</button>`).join(''));
@@ -417,7 +432,7 @@ let sheetDrag = false;
     setTimeout(() => { sh.classList.remove('on'); sh.dataset.p = ''; put(0, 0); shut = sheetDrag = false; }, 180); };
   bx.addEventListener('touchend', end); bx.addEventListener('touchcancel', end); }
 $('sbox').addEventListener('click', e => { const r = e.target.closest('[data-open]'); if (r) openCar(r.dataset.open); });
-document.addEventListener('click', e => { if (e.target.closest('a')) return; const r = e.target.closest('[data-p]'); if (r && !r.closest('.sheet') && r.id !== 'sheet') openCar(r.dataset.p); });
+document.addEventListener('click', e => { if (e.target.closest('a')) return; const k = e.target.closest('[data-task]'); if (k) { openTask(k.dataset.task); return; } const r = e.target.closest('[data-p]'); if (r && !r.closest('.sheet') && r.id !== 'sheet') openCar(r.dataset.p); });
 
 function mkMap(id) { const m = L.map(id, { zoomControl: false, attributionControl: false });
   // satellite photo, with the road names and the place names drawn over it
