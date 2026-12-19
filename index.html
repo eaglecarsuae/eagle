@@ -66,7 +66,7 @@ body.priv .sec{filter:blur(7px);user-select:none}
 .mk{background:var(--c);border:2px solid #fff;border-radius:50%;width:14px;height:14px;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
 .mk span{position:absolute;top:-19px;left:50%;transform:translateX(-50%);font:700 11px Tahoma;color:#fff;text-shadow:0 0 3px #000,0 0 5px #000,0 1px 3px #000;white-space:nowrap}
 #map,#map2{isolation:isolate}
-.tags{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;max-width:62%}.tag.wa{background:#25d366;color:#06240f;text-decoration:none;padding:5px 12px}
+.tags{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;max-width:62%}.tag.call{background:#4a9eff;color:#04162b;text-decoration:none;padding:5px 12px}.tag.wa{background:#25d366;color:#06240f;text-decoration:none;padding:5px 12px}
 .acts{display:flex;gap:8px}.acts .btn{flex:1}
 .cl{display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:var(--gold);border:2px solid #fff;color:#1a1405;font:700 15px Tahoma;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
 .allcars{background:var(--card);border:1px solid var(--gold);color:var(--gold);border-radius:12px;padding:8px 13px;font:700 13px Tahoma}
@@ -268,6 +268,12 @@ $('tiles').onclick = e => { const b = e.target.closest('[data-sheet]'); if (!b) 
 
 // km over the daily allowance, from the open contracts in المالية (empty until they are loaded)
 const kmOver = c => { try { const a = ((finData || {}).active || []).find(x => x.plate === c.plate && String(x.no) === String(c.contract)); return a && a.km_over > 0 ? a.km_over : 0; } catch (e) { return 0; } };
+// open contracts owing DUE_MIN dirhams or more (contract balance + the same customer's earlier balance), from المالية like the km above
+const DUE_MIN = 1000;
+const dueList = () => { try { return ((finData || {}).active || []).map(x => Object.assign({}, x, { due: (+x.rem || 0) + (+x.prev || 0) })).filter(x => x.due >= DUE_MIN).sort((a, b) => b.due - a.due); } catch (e) { return []; } };
+const aedT = n => Math.round(n).toLocaleString('en') + ' درهم';
+function dueWa(x, c) { const n = waNum(x.phone); if (!n) return ''; const late = c.ret != null && c.ret <= 0 && String(x.no) === String(c.contract);
+  return `https://wa.me/${n}?text=` + encodeURIComponent(`السلام عليكم ${x.name || ''}،\nنودّ تذكيركم بأن المبلغ المستحق عليكم (عقد رقم ${x.no}) هو ${aedT(x.due)}.\nنرجو التكرّم بالسداد في أقرب وقت.${late ? `\nكما نذكّركم بأن موعد إرجاع السيارة رقم ${c.plate} ${c.ret < 0 ? 'كان بتاريخ ' + c.expected : 'هو اليوم'}.` : ''}\nالنسر لتأجير السيارات`); }
 function render(D) {
   if (D.error) { $('fresh').textContent = 'غير متصل'; $('err').textContent = D.error; $('err').style.display = 'block'; return; }
   $('err').style.display = 'none'; canEng = D.can_engine !== false;
@@ -285,6 +291,7 @@ function render(D) {
   cars.forEach(c => { if (c.spd > SPEED) T.push([0, c, 'سرعة ' + Math.round(c.spd), 't-bad']); });
   cars.forEach(c => { if (c.ret != null && c.ret < 0) T.push([1, c, 'متأخرة ' + dayTxt(-c.ret), 't-bad']); });
   cars.forEach(c => { const k = kmOver(c); if (k) T.push([1.5, c, 'تجاوز الكيلومترات بـ ' + Math.round(k).toLocaleString('en') + ' كم', 't-bad']); });
+  dueList().forEach(x => T.push([1.2, cars.find(c => c.plate === x.plate) || { plate: x.plate, model: '' }, 'عليه ' + aedT(x.due), 't-bad', x]));
   cars.forEach(c => { if (c.ret === 0) T.push([2, c, 'تعود اليوم', 't-warn']); });
   cars.forEach(c => [['reg', 'الترخيص'], ['ins', 'التأمين'], ['bat', 'ضمان البطارية']].forEach(([k, nm]) => {
     const v = c[k]; if (v != null && v <= 7) T.push([3, c, nm + (v < 0 ? ' منتهٍ' : v === 0 ? ' ينتهي اليوم' : ': باقٍ ' + dayNom(v)), v < 0 ? 't-bad' : 't-warn']); }));
@@ -293,8 +300,8 @@ function render(D) {
   // one line per car, with all its alerts; the most urgent car first
   const G = []; T.forEach(t => { const g = G.find(x => x.c === t[1]); if (g) g.tags.push(t); else G.push({ c: t[1], tags: [t] }); });
   $('tcount').textContent = 'عدد السيارات: ' + G.length; $('nb').textContent = G.length || ''; $('nb').style.display = G.length ? '' : 'none';
-  setH('today', G.length ? G.map(({ c, tags }) => { const w = c.ret != null && c.ret <= 0 ? carWa(c) : '';
-    return `<div class="row" data-p="${c.plate}"><span class="plate">${c.plate}</span><span class="mid">${c.model}</span><span class="tags">${tags.map(([, , txt, cls]) => `<span class="tag ${cls}">${txt}</span>`).join('')}${w ? `<a class="tag wa" href="${w}" target="_blank" rel="noopener">واتساب</a>` : ''}</span></div>`; }).join('')
+  setH('today', G.length ? G.map(({ c, tags }) => { const due = tags.filter(t => t[4]).map(t => t[4]), w = due.length ? dueWa(due[0], c) : c.ret != null && c.ret <= 0 ? carWa(c) : '', ph = due.length ? dialNum(due[0].phone) : '';
+    return `<div class="row" data-p="${c.plate}"><span class="plate">${c.plate}</span><span class="mid">${due.map(x => `<b>${esc(x.name)}</b>`).join('')}${c.model}</span><span class="tags">${tags.map(([, , txt, cls]) => `<span class="tag ${cls}">${txt}</span>`).join('')}${w ? `<a class="tag wa" href="${w}" target="_blank" rel="noopener">واتساب</a>` : ''}${ph ? `<a class="tag call" href="tel:${ph}">اتصال</a>` : ''}</span></div>`; }).join('')
     : '<div class="empty">لا توجد مهام اليوم</div>');
 
   setH('chips', Object.entries(F).map(([k, [nm]]) => `<button class="chip${k === filt ? ' on' : ''}" data-f="${k}">${nm} (${cars.filter(F[k][1]).length})</button>`).join(''));
