@@ -267,10 +267,12 @@ $('tiles').onclick = e => { const b = e.target.closest('[data-sheet]'); if (!b) 
   bx.innerHTML = '<div class="grab"></div>' + (b.dataset.sheet === 'idle' ? openIdle() : openRenew()); $('sheet').dataset.p = ''; $('sheet').classList.add('on'); bx.scrollTop = 0; };
 
 // km over the daily allowance, from the open contracts in المالية (empty until they are loaded)
-const kmOver = c => { try { const a = ((finData || {}).active || []).find(x => x.plate === c.plate && String(x.no) === String(c.contract)); return a && a.km_over > 0 ? a.km_over : 0; } catch (e) { return 0; } };
+// open contracts: the live المالية data, else the short list kept on the phone from the last visit
+const finAct = () => (finData && finData.active) || window.finCache || [];
+const kmOver = c => { try { const a = finAct().find(x => x.plate === c.plate && String(x.no) === String(c.contract)); return a && a.km_over > 0 ? a.km_over : 0; } catch (e) { return 0; } };
 // open contracts owing DUE_MIN dirhams or more (contract balance + the same customer's earlier balance), from المالية like the km above
 const DUE_MIN = 1000;
-const dueList = () => { try { return ((finData || {}).active || []).map(x => Object.assign({}, x, { due: (+x.rem || 0) + (+x.prev || 0) })).filter(x => x.due >= DUE_MIN).sort((a, b) => b.due - a.due); } catch (e) { return []; } };
+const dueList = () => { try { return finAct().map(x => Object.assign({}, x, { due: (+x.rem || 0) + (+x.prev || 0) })).filter(x => x.due >= DUE_MIN).sort((a, b) => b.due - a.due); } catch (e) { return []; } };
 const aedT = n => Math.round(n).toLocaleString('en') + ' درهم';
 const escT = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let TK = [];
@@ -530,28 +532,36 @@ function apiPost(o) {
 }
 // the last screen is kept on the phone and shown at once; live data replaces it when it arrives. Cleared on sign-out.
 const LAST = 'eagle-last';
-const dropLast = () => { try { localStorage.removeItem(LAST); } catch (e) { } };
+// only the contracts «مهام اليوم» needs (owing 1000 or more, or over the kilometres) are kept, so they show at once next time
+const DUE = 'eagle-due';
+const dropDue = () => { window.finCache = []; try { localStorage.removeItem(DUE); } catch (e) { } };
+const saveDue = a => { window.finCache = (a || []).filter(x => (+x.rem || 0) + (+x.prev || 0) >= DUE_MIN || x.km_over > 0);
+  try { localStorage.setItem(DUE, JSON.stringify({ at: Date.now(), a: window.finCache })); } catch (e) { } };
+let lastD = null;
+const dropLast = () => { dropDue(); try { localStorage.removeItem(LAST); } catch (e) { } };
 function showLast() {
   try { const s = JSON.parse(localStorage.getItem(LAST) || 'null');
     if (!s || !getCode() || Date.now() - s.at > 864e5) return;
     setFin(s.d.fin, s.d.trs); if (s.d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + s.d.user;
-    render(Object.assign({}, s.d, { cached: true })); } catch (e) { }
+    if (s.d.fin === true) { const c = JSON.parse(localStorage.getItem(DUE) || 'null'); if (c && Date.now() - c.at < 864e5) window.finCache = c.a; }
+    lastD = Object.assign({}, s.d, { cached: true }); render(lastD); } catch (e) { }
 }
 // who may see المالية: true = opens without a PIN, false = hidden, undefined = older server (asks for the PIN), null = signed out
 // the الخزينة inside it has its own permission (t); an older server sends none, so it follows المالية
-function setFin(v, t) { window.finUser = v; window.trsUser = t === undefined ? v : t; if (typeof finAccess === 'function') finAccess(); }
+function setFin(v, t) { if (v !== true) dropDue(); window.finUser = v; window.trsUser = t === undefined ? v : t; if (typeof finAccess === 'function') finAccess(); }
 function showLogin(msg) { dropLast(); setFin(null); $('login').classList.add('on'); $('lmsg').textContent = msg && getCode() ? msg : ''; }
 let pwaBusy = false, kmTry = 0;
 // the kilometre warnings in «مهام اليوم» come with the المالية data: loaded quietly, at most every 10 minutes
-function kmLoad(d) {
+function kmLoad() {
   if (window.finUser !== true || Date.now() - kmTry < 6e5) return; kmTry = Date.now();
-  apiPost({ api: 'finance', pin: '*' }).then(x => { if (x.ok && window.finUser === true) { finData = x.data; render(d); } else kmTry = 0; }).catch(() => { kmTry = 0; });
+  apiPost({ api: 'finance', pin: '*' }).then(x => { if (x.ok && window.finUser === true) { finData = x.data; saveDue(x.data.active); if (lastD) render(lastD); } else kmTry = 0; }).catch(() => { kmTry = 0; });
 }
 function pwaLoad() {
   if (!getCode()) { showLogin(); return; }
   if (pwaBusy) return; pwaBusy = true;
+  kmLoad();   // asked together with the cars, not after them (only once this account is known to see المالية)
   apiPost({ api: 'data' }).then(d => { $('login').classList.remove('on');
-      setFin(d.fin, d.trs); if (d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + d.user; render(d); pushCard(d); if (!d.error) kmLoad(d);
+      setFin(d.fin, d.trs); if (d.user) document.querySelector('header h1 small').textContent = 'مرحباً ' + d.user; if (!d.error) lastD = d; render(d); pushCard(d); if (!d.error) kmLoad();
       if (!d.error) try { localStorage.setItem(LAST, JSON.stringify({ at: Date.now(), d: d })); } catch (e) { } })
     .catch(e => { if ($('login').classList.contains('on')) return; render({ error: 'تعذّر الاتصال بالإنترنت، ستتم المحاولة مرة أخرى' }); })
     .finally(() => { pwaBusy = false; });
