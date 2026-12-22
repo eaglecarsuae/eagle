@@ -72,6 +72,7 @@ body.priv .sec{filter:blur(7px);user-select:none}
 .allcars{background:var(--card);border:1px solid var(--gold);color:var(--gold);border-radius:12px;padding:8px 13px;font:700 13px Tahoma}
 #eye{display:flex;align-items:center;justify-content:center;padding:0;background:var(--gold);border-color:var(--gold);color:#1a1405}
 .priv #eye{background:var(--card);border-color:var(--line);color:var(--dim)}
+details.more{margin:6px 0 2px}details.more summary{cursor:pointer;color:var(--dim);font-size:13px;padding:8px 0;list-style:none}details.more summary::before{content:'▾ '}details.more[open] summary::before{content:'▴ '}
 button:active,.row:active,.frow:active,.ring:active{opacity:.55}  /* instant touch feedback */
 .sheet .box{overscroll-behavior:contain}
 html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -349,17 +350,28 @@ $('chips').onclick = e => { const b = e.target.closest('.chip'); if (!b) return;
   document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); $('chips')._h = null; drawList(); };
 
 function dd(v) { return v == null ? '—' : v < 0 ? `<span style="color:var(--bad)">منتهٍ</span>` : `<span style="color:${v <= 30 ? 'var(--warn)' : 'var(--ok)'}">${v === 0 ? 'ينتهي اليوم' : dayNom(v)}</span>`; }
+// what the renter of this car owes and since when: from المالية, so only for accounts that may see it
+function rentFacts(c) {
+  if (window.finUser !== true) return '';
+  const a = finAct().find(x => x.plate === c.plate && String(x.no) === String(c.contract)); if (!a) return '';
+  const fn = ((finData || {}).fines || {}).rows, fl = fn ? fn.filter(f => f.plate === c.plate && f.status === 'لم يتم الدفع' && (!a.start || String(f.date) >= a.start)) : null;
+  const kv = (k, v) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`, rem = +a.rem || 0;
+  return kv('استلم السيارة', escT(a.start || '—') + (a.days ? ` <small style="color:var(--dim)">(${dayTxt(a.days)})</small>` : ''))
+    + kv('سعر اليوم', a.daily ? aedT(a.daily) : '—')
+    + kv('المتبقي عليه', `<b style="color:${rem > 0 ? 'var(--bad)' : 'var(--ok)'}">${aedT(Math.max(rem, 0))}</b>` + (+a.prev > 0 ? ` <small style="color:var(--dim)">+ سابق ${aedT(a.prev)}</small>` : ''))
+    + (fl ? kv('مخالفات غير مدفوعة', fl.length ? `<b style="color:var(--bad)">${fl.length} · ${aedT(fl.reduce((s, f) => s + (+f.amount || 0), 0))}</b>` : 'لا يوجد') : '');
+}
 function openCar(p, refresh) { const c = cars.find(x => x.plate === p); if (!c) return; const [t, cls] = tagOf(c);
   const html = `<div class="grab"></div>
   <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span class="plate" style="font-size:24px">${c.plate}</span><span class="mid"><b>${c.model} · ${c.color}</b>${c.st}</span><span class="tag ${cls}">${t}</span></div>
-  ${c.renter ? `<div class="kv"><span>المستأجر</span><span class="sec">${c.renter}</span></div><div class="kv"><span>العقد</span><span class="sec">${c.contract || '—'}</span></div>
-  <div class="kv"><span>موعد العودة</span><span>${c.expected ? c.expected + (c.ret < 0 ? ` <b style="color:var(--bad)">(متأخرة ${dayTxt(-c.ret)})</b>` : '') : 'مفتوح'}</span></div>` : ''}
+  ${c.renter ? `<div class="kv"><span>المستأجر</span><span class="sec">${c.renter}</span></div>${rentFacts(c)}<div class="kv"><span>العقد</span><span class="sec">${c.contract || '—'}</span></div>${c.expected ? `<div class="kv"><span>موعد العودة</span><span>${c.expected + (c.ret < 0 ? ` <b style="color:var(--bad)">(متأخرة ${dayTxt(-c.ret)})</b>` : '')}</span></div>` : ''}` : ''}
   ${c.status === 'متاحة' && c.free_since && !c.contract ? `<div class="kv"><span>بلا عقد منذ</span><span style="color:var(--warn)">${idleDays(c) ? dayTxt(idleDays(c)) : 'اليوم'}</span></div>${idleDays(c) && c.rate ? `<div class="kv"><span>إيجار فائت تقريباً</span><span class="sec" style="color:var(--bad)">${Math.round(idleDays(c) * c.rate).toLocaleString('en')} درهم</span></div>` : ''}` : ''}
   ${engState(c) ? `<div class="kv"><span>الفصل</span><span style="color:${engState(c).col}">${engState(c).t}</span></div>` : ''}
+  <details class="more"><summary>تفاصيل السيارة</summary>
   <div class="kv"><span>العداد</span><span>${c.odo == null ? '—' : c.odo.toLocaleString('en') + ' كم'}</span></div>
   <div class="kv"><span>الزيت المتبقي</span><span style="color:${c.oil != null && c.oil < 500 ? 'var(--bad)' : 'inherit'}">${c.oil == null ? '—' : c.oil.toLocaleString('en') + ' كم'}</span></div>
   <div class="kv"><span>الترخيص</span><span>${dd(c.reg)}</span></div><div class="kv"><span>التأمين</span><span>${dd(c.ins)}</span></div>
-  <div class="kv"><span>ضمان البطارية</span><span>${dd(c.bat)}</span></div><div class="kv"><span>آخر إشارة</span><span>${c.t}</span></div>
+  <div class="kv"><span>ضمان البطارية</span><span>${dd(c.bat)}</span></div><div class="kv"><span>آخر إشارة</span><span>${c.t}</span></div></details>
   ${c.phone ? `<div class="acts">${carWa(c) ? `<a class="btn" style="background:#25d366;color:#06240f" href="${carWa(c)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}<a class="btn" style="background:#222834;color:var(--txt)" href="tel:${dialNum(c.phone)}">📞 اتصال</a></div>` : ''}
   <a class="btn" href="https://maps.google.com/?q=${c.lat},${c.lng}" target="_blank" rel="noopener">📍 عرض الموقع على خرائط Google</a>
   ${canEng ? `<div class="eng"><button class="ebtn kill" data-a="kill" ${c.spd > 0 ? 'disabled' : ''}>⛔ فصل المحرك</button><button class="ebtn res" data-a="resume">✅ إعادة التشغيل</button></div>` : ''}
